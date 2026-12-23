@@ -92,7 +92,7 @@ curl -i -X OPTIONS "$API/api/boards" \
 Both static files should return HTTP 200. The preflight should return 204, with `Access-Control-Allow-Origin` matching `$WEB` exactly, PUT in the allowed methods and both requested headers allowed.
 
 - [ ] Draw with a mouse or touch, export a PNG, refresh and verify local autosave.
-- [ ] On HTTPS, allow the camera. Point at a tool for one second, pinch to draw, release, then lasso and move a stroke. Try an open palm, a fist and a pointing finger in Power FX. Stop the camera.
+- [ ] On HTTPS, allow the camera. Point at a tool for one second, pinch to draw, release, then lasso and move a stroke. In Power FX, try an open palm, a fist and a pointing finger. Raise both hands and check that the energy ball follows the midpoint and grows as you spread your hands. Stop the camera.
 - [ ] Select **Boards → Back up**, create a new board, then select **Boards → Cloud** and open the saved snapshot. Confirm it opens as a local copy.
 - [ ] Open the same site in a fresh browser profile. The first guest's backups should be absent.
 
@@ -110,9 +110,9 @@ npm run build
 npm run dev
 ```
 
-On PowerShell use `Copy-Item .env.example .env` for the copy step. Open `http://localhost:3000`. Leave `VITE_API_URL` blank so Vite forwards `/api` to Express on the local `PORT`. Restart development processes after changing `.env`. Existing shell variables take precedence. The default test run passes four tests and skips the MongoDB integration test.
+On PowerShell use `Copy-Item .env.example .env` for the copy step. Open `http://localhost:3000`. Leave `VITE_API_URL` blank so Vite forwards `/api` to Express on the local `PORT`. Restart development processes after changing `.env`. Existing shell variables take precedence. The default test run runs the drawing, effects, and API checks and skips the MongoDB integration test.
 
-To enable local backups and the fifth test, run the following once with Docker available.
+To enable local backups and the integration test, run the following once with Docker available.
 
 ```sh
 docker run -d --name writepad-db -p 127.0.0.1:27017:27017 -v writepad-data:/data/db mongo:8.0

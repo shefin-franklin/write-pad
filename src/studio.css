@@ -295,3 +295,13 @@ video {
     margin-bottom: 4px;
   }
 }
+.fx .idle p {
+  max-width: 38ch;
+  padding: 0 16px;
+}
+.fx .hint b {
+  flex-shrink: 0;
+}
+.fx video {
+  filter: brightness(.78);
+}

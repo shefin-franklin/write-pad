@@ -40,6 +40,7 @@ import {
 import { fresh, read, save, remote, api } from "./storage";
 import { camera, pose } from "./camera";
 import { effects, project } from "./effects";
+import { trackEffects } from "./tracking";
 import "./studio.css";
 
 const tools = {
@@ -228,21 +229,64 @@ export default function Studio({ initial, exit }) {
   });
   // Persist the hover timer across React updates without restarting the tracker.
   const air = useRef({});
-  frame.current = (hand, aspect) => {
-    const state = air.current,
-      now = performance.now();
+  const scene = useRef(null);
+  const fxEnabled = useRef(fx);
+  fxEnabled.current = fx;
+
+  // Paint at display speed, independently of MediaPipe's inference rate.
+  useEffect(() => {
+    if (!cam || !fx) return;
+    const layer = overlay.current;
+    let raf,
+      painted = false;
+    function paint(now) {
+      const current = scene.current;
+      const active = current && now - current.seen < 450;
+      if (active || painted) effects(layer, active ? current : null, now);
+      painted = active;
+      raf = requestAnimationFrame(paint);
+    }
+    raf = requestAnimationFrame(paint);
+    return () => {
+      cancelAnimationFrame(raf);
+      scene.current = null;
+      layer.getContext("2d").clearRect(0, 0, layer.width, layer.height);
+    };
+  }, [cam, fx]);
+
+  frame.current = (hands, aspect) => {
+    const now = performance.now();
     const dot = cursor.current;
     if (!dot) return;
+    const hand = hands[0];
+    if (fx) {
+      scene.current = trackEffects(scene.current, hands, aspect, now);
+      const mode = scene.current?.gesture;
+      setTracking(mode || "Show your hands");
+      // Both hands control the ball. Avoid accidental toolbar activation.
+      if (
+        !hand ||
+        mode === "Energy ball" ||
+        mode === "Palm" ||
+        mode === "Fist"
+      ) {
+        dot.hidden = true;
+        air.current = {};
+        return;
+      }
+    }
+    const state = air.current;
     if (!hand) {
+      dot.hidden = true;
+      if (state.down && now - state.seen < 100) return;
       if (state.down) end();
       air.current = {};
-      dot.hidden = true;
       setTracking("Show one hand");
-      if (fx) effects(overlay.current, null);
       return;
     }
+    state.seen = now;
     const gesture = pose(hand, aspect, state.gesture);
-    setTracking(gesture);
+    if (!fx) setTracking(gesture);
     const w = window.innerWidth,
       h = window.innerHeight;
     let [x, y] = fx
@@ -310,7 +354,6 @@ export default function Studio({ initial, exit }) {
       progress * 360 +
       "deg";
     dot.classList.toggle("pressed", !!pressed);
-    if (fx) effects(overlay.current, hand, aspect, gesture, now);
   };
   useEffect(() => {
     if (!cam) return;
@@ -319,10 +362,11 @@ export default function Studio({ initial, exit }) {
       video.current,
       (h, a) => frame.current(h, a),
       (error) => {
-        frame.current(null);
+        frame.current([]);
         notify(error);
         setCam(false);
       },
+      () => (fxEnabled.current ? 2 : 1),
     );
     return () => {
       stop();
@@ -371,9 +415,11 @@ export default function Studio({ initial, exit }) {
           </span>
         )}
         <div className="spacer" />
-        {button(fx ? "Canvas" : "Power FX", fx ? PenLine : Zap, () =>
-          setFx(!fx),
-        )}
+        {button(fx ? "Canvas" : "Power FX", fx ? PenLine : Zap, () => {
+          end();
+          air.current = {};
+          setFx(!fx);
+        })}
         {!fx && button("Boards", FolderOpen, () => modal("boards"))}
         {!fx && button("PNG", Download, () => download(strokes))}
         <button
@@ -437,13 +483,18 @@ export default function Studio({ initial, exit }) {
         <div className="idle">
           <Zap size={68} />
           <h2>Power FX</h2>
-          <p>Enable your camera to cast effects.</p>
+          <p>
+            Enable your camera, then hold both hands apart to form an energy
+            ball.
+          </p>
         </div>
       )}
       <div className="hint">
         {cam && <b>{tracking}</b>}
         {fx
-          ? "Palm → beam · Fist → orb · Point → lightning"
+          ? tracking === "Energy ball" && cam
+            ? "Move both hands to steer · Spread to grow · Bring closer to shrink"
+            : "Two hands → energy ball · Palm → beam · Fist → orb · Point → lightning"
           : cam
             ? "Hover for 1s to select · " +
               (tips[tool] || "Pinch and drag to draw")

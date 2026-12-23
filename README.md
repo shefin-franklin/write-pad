@@ -26,11 +26,11 @@ On later runs use `docker start writepad-db`. The loopback database is for devel
 
 ## Use the studio
 
-Choose Air Canvas or Power FX and press **Enable camera**. Keep one hand visible in good light. Point to aim. Hover over a button for one second or pinch to activate it. After selecting a tool, release before beginning a new gesture.
+Choose Air Canvas or Power FX and press **Enable camera**. Keep your hands visible in good light. Point to aim. Hover over a button for one second or pinch to activate it. After selecting a tool, release before beginning a new gesture.
 
 - **Pen and shapes** — pinch index finger to thumb, move, then release. Keep other fingers open for clearer pinch recognition. Palette sets ink color and stroke width.
 - **Lasso** — pinch and circle strokes, then release. Pinch or close a fist inside the selection to drag it. Copy makes an offset duplicate you can move. Delete removes the selection.
 - **Eraser** removes whole strokes. Undo and redo also support Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z. PNG exports the drawing on white at 1600 × 900.
-- **Power FX** — face the camera with an open palm for a beam, make a fist for an electric orb, or extend just your index finger for lightning. The effects follow the hand. Return to Canvas to resume drawing.
+- **Power FX** — show both hands to create an energy ball between your palms. Spread them to expand it, bring them closer to shrink it, and move them together to steer. Lower one hand to return to single-hand effects. Open your palm and aim your fingers for a light beam, make a fist for an electric orb, or extend just your index finger for lightning. Point with one hand to use the toolbar. Return to Canvas to resume drawing.
 
 Mouse and touch can operate the whiteboard without a camera. Boards autosave in this browser. With MongoDB enabled, use Boards → Back up to save a snapshot and Boards → Cloud to restore a backup as a new local copy. The gallery lists the 20 most recent cloud saves. The API accepts up to 2 MB per save. A randomly generated browser key authorizes the guest's backups. The server stores its hash. Anyone with the key can access the backups. Clearing site data removes local boards and the key, so export important work first. There is no account recovery or automatic cross-device sync.

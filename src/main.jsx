@@ -162,7 +162,7 @@ function Landing({ open }) {
                 <h3>{fx ? "Power FX" : "Air Canvas"}</h3>
                 <p>
                   {fx
-                    ? "Fire palm beams, summon electric orbs, and cast lightning."
+                    ? "Fire palm beams, shape energy balls with both hands, and cast lightning."
                     : "Write, sketch, and move objects with a pinch of your fingers."}
                 </p>
                 <span className="enter">
@@ -202,7 +202,7 @@ function Landing({ open }) {
               [
                 Camera,
                 "Enable your webcam",
-                "Open a mode and choose Enable camera. Allow access and keep one hand in view in good lighting.",
+                "Open a mode and choose Enable camera. Allow access and keep your hands in view in good lighting.",
               ],
               [
                 MousePointer2,
@@ -217,7 +217,7 @@ function Landing({ open }) {
               [
                 ScanLine,
                 "Try Power FX",
-                "Open your palm for a beam, close your fist for an orb, or point for lightning.",
+                "Hold both hands up and spread them to grow an energy ball. With one hand, open your palm for a beam, make a fist for an orb, or point for lightning.",
               ],
             ].map(([Icon, title, body]) => (
               <div className="step" key={title}>

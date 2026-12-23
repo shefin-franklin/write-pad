@@ -28,18 +28,20 @@ export function pose(points, aspect, previous) {
   return "Aim";
 }
 
-export function camera(video, onFrame, status) {
+export function camera(video, onFrame, status, handLimit = () => 1) {
   let stream,
     tracker,
     raf,
     stop = false,
+    limit,
+    sending = false,
     lastTime = -1;
   function cleanup() {
     stop = true;
     cancelAnimationFrame(raf);
     stream?.getTracks().forEach((t) => t.stop());
     if (video.srcObject === stream) video.srcObject = null;
-    tracker?.close();
+    if (!sending) tracker?.close();
   }
   function fail(err) {
     if (stop) return;
@@ -57,7 +59,18 @@ export function camera(video, onFrame, status) {
     try {
       if (video.readyState >= 2 && lastTime !== video.currentTime) {
         lastTime = video.currentTime;
-        await tracker.send({ image: video });
+        const nextLimit = handLimit();
+        if (limit !== nextLimit) {
+          limit = nextLimit;
+          tracker.setOptions({ maxNumHands: limit });
+        }
+        sending = true;
+        try {
+          await tracker.send({ image: video });
+        } finally {
+          sending = false;
+          if (stop) tracker.close();
+        }
       }
       if (!stop) raf = requestAnimationFrame(tick);
     } catch (err) {
@@ -79,8 +92,9 @@ export function camera(video, onFrame, status) {
     await Promise.all([video.play(), load()]);
     if (stop) return;
     tracker = new window.Hands({ locateFile: (file) => "/hands/" + file });
+    limit = handLimit();
     tracker.setOptions({
-      maxNumHands: 1,
+      maxNumHands: limit,
       modelComplexity: 1,
       minDetectionConfidence: 0.65,
       minTrackingConfidence: 0.6,
@@ -88,7 +102,7 @@ export function camera(video, onFrame, status) {
     tracker.onResults((r) => {
       if (!stop)
         onFrame(
-          r.multiHandLandmarks?.[0],
+          r.multiHandLandmarks ?? [],
           video.videoWidth / video.videoHeight,
         );
     });
