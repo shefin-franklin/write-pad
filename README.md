@@ -2,9 +2,13 @@
 
 A gesture-controlled whiteboard and camera effects studio. React and Vite run in the browser. Express and the MongoDB Node driver provide optional guest backups.
 
+## Deploy
+
+Follow the [deployment guide](DEPLOYMENT.md) for Vercel, Render and MongoDB Atlas. It includes provider settings, verification, troubleshooting and rollback. See [.env.example](.env.example) for local defaults and production examples.
+
 ## Run locally
 
-Use Node 24 and npm. From the repository root, run `npm ci` and `npm run dev`. Open localhost on port 3000. Vite forwards /api requests to port 4000. Installation copies the MediaPipe Hands assets into the ignored public/hands directory. Camera frames are processed locally with WebGL. The browser needs HTTPS or localhost and camera permission.
+Use Node 24 and npm. From the repository root, run `npm ci`, copy `.env.example` to `.env`, then run `npm run dev`. Open localhost on port 3000. Vite forwards /api requests to the API port (4000 by default). Installation copies the MediaPipe Hands assets into the ignored public/hands directory. Camera frames are processed locally with WebGL. The browser needs HTTPS or localhost and camera permission.
 
 For the full stack, start MongoDB before launching the app. On the first run with Docker available, use
 
@@ -30,14 +34,3 @@ Choose Air Canvas or Power FX and press **Enable camera**. Keep one hand visible
 - **Power FX** — face the camera with an open palm for a beam, make a fist for an electric orb, or extend just your index finger for lightning. The effects follow the hand. Return to Canvas to resume drawing.
 
 Mouse and touch can operate the whiteboard without a camera. Boards autosave in this browser. With MongoDB enabled, use Boards → Back up to save a snapshot and Boards → Cloud to restore a backup as a new local copy. The gallery lists the 20 most recent cloud saves. The API accepts up to 2 MB per save. A randomly generated browser key authorizes the guest's backups. The server stores its hash. Anyone with the key can access the backups. Clearing site data removes local boards and the key, so export important work first. There is no account recovery or automatic cross-device sync.
-
-## Deploy
-
-Use this repository's root for both services. The project must be available to each provider.
-
-1. Import the repository as a Vite project in Vercel. The included vercel.json runs the production build and serves dist. Note the production HTTPS origin.
-2. On Render, create a Blueprint using render.yaml. Set CLIENT_ORIGIN to the exact Vercel HTTPS origin without a trailing slash. The Node service starts with npm start and uses Render's PORT. To enable backups, set MONGODB_URI in the Render service environment to a MongoDB Atlas connection string including the database name. Give a dedicated database user read/write access to that database and allow the Render service's outbound IP addresses in Atlas.
-3. Check the Render service's /api/health response. With a configured database, ok and cloud should both be true. Set VITE_API_URL in Vercel to the Render HTTPS origin without /api and redeploy the frontend. Only this public URL belongs in Vite. Keep database credentials on Render.
-4. Check drawing, camera permission, backup and restore on the production origin. Use a separate browser profile to verify guest isolation.
-
-The API limits request rates, validates drawings and scopes backups by guest key. For a public service, set database storage quotas and a backup retention policy to control anonymous uploads.

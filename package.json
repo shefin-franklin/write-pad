@@ -6,10 +6,10 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "dev": "concurrently -k 'npm start' 'vite --host 0.0.0.0 --port 3000 --strictPort'",
-    "start": "node server/index.js",
+    "dev": "concurrently -k \"npm start\" \"vite --host 0.0.0.0 --port 3000 --strictPort\"",
+    "start": "node --env-file-if-exists=.env server/index.js",
     "build": "vite build",
-    "test": "node --test",
+    "test": "node --env-file-if-exists=.env --test",
     "postinstall": "node prepare.js"
   },
   "dependencies": {
