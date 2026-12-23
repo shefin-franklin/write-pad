@@ -1,0 +1,402 @@
+:root {
+  --ink: #191916;
+  --paper: #faf9f4;
+  --orange: #ff521c;
+  --line: #d9d8d0;
+  font-family: "DM Sans Variable", sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+  font-size: 16px;
+}
+* {
+  box-sizing: border-box;
+}
+button,
+a {
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  background: none;
+  text-decoration: none;
+  border: 0;
+  padding: 0;
+  transition: 0.2s;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.38;
+}
+button,
+nav,
+.actions,
+.links,
+.logo,
+.eyebrow,
+footer,
+footer span,
+.enter,
+.step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+button {
+  justify-content: center;
+  font-weight: 650;
+}
+button:hover:enabled,
+a:hover {
+  color: #dc4111;
+}
+.wrap {
+  width: min(86%, 1240px);
+  margin: auto;
+}
+header {
+  border-bottom: 1px solid var(--line);
+}
+nav,
+footer {
+  height: 84px;
+  justify-content: space-between;
+  font-weight: 600;
+}
+.logo,
+h1,
+h2,
+h3 {
+  font-family: "Space Grotesk Variable", sans-serif;
+  margin: 0;
+  font-weight: 700;
+  letter-spacing: -0.06em;
+}
+.logo {
+  font-size: 30px;
+  gap: 9px;
+}
+.logo img {
+  width: 35px;
+}
+.links {
+  gap: 38px;
+  font-size: 15px;
+}
+.pill {
+  padding: 0 23px;
+  height: 47px;
+  border-radius: 50px;
+  font-weight: 650;
+  font-size: 15px;
+  gap: 14px;
+}
+.black,
+.orange:hover:enabled {
+  background: var(--ink);
+  color: white;
+}
+.orange,
+.black:hover:enabled {
+  background: var(--orange);
+  color: #141410;
+}
+.hero {
+  position: relative;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+  background-image: radial-gradient(#54432220 0.8px, transparent 1px);
+  background-size: 22px 22px;
+}
+.hero .wrap {
+  position: relative;
+}
+.hand {
+  position: absolute;
+  bottom: 0;
+  right: min(-7.2vw, calc((1236px - 100vw) / 2));
+  width: 60%;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+.intro {
+  position: relative;
+  padding: clamp(54px, 5.1vw, 78px) 0 clamp(60px, 5.4vw, 88px);
+  width: 51%;
+}
+.eyebrow {
+  font: 600 12px/1.4 "Space Grotesk Variable";
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+.eyebrow span {
+  height: 9px;
+  width: 9px;
+  background: var(--orange);
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px #ff521c20;
+  margin: 0 3px;
+}
+h1 {
+  font-size: clamp(66px, 7.9vw, 117px);
+  line-height: 0.96;
+  margin: 25px 0 24px;
+  letter-spacing: -0.075em;
+}
+em,
+h2 span {
+  font-style: normal;
+  color: var(--orange);
+}
+p {
+  line-height: 1.55;
+  margin: 0;
+  font-weight: 450;
+  color: #51514c;
+}
+.intro p {
+  font-size: clamp(17px, 1.4vw, 21px);
+  max-width: 25em;
+}
+.actions {
+  margin-top: 32px;
+  gap: 30px;
+}
+.actions .pill {
+  height: 56px;
+  padding: 0 26px;
+  font-size: 17px;
+}
+.watch i {
+  border: 1.5px solid;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding-left: 2px;
+}
+#modes {
+  padding: 44px 0 60px;
+}
+h2 {
+  font-size: clamp(34px, 3vw, 46px);
+  line-height: 1.14;
+}
+.cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin-top: 26px;
+}
+.card {
+  flex-direction: column;
+  align-items: start;
+  justify-content: start;
+  position: relative;
+  text-align: left;
+  padding: 32px;
+  border-radius: 24px;
+  border: 1.5px solid var(--ink);
+  background: #ffe3cf;
+  overflow: hidden;
+  gap: 0;
+}
+.card:hover:enabled {
+  color: var(--ink);
+  box-shadow: 4px 5px 0;
+  transform: translate(-2px, -3px);
+}
+.purple {
+  background: #e6dfff;
+}
+.art {
+  width: 45%;
+  position: absolute;
+  right: 1%;
+  top: 50%;
+  transform: translateY(-50%);
+  transition: 0.3s;
+}
+.card:hover .art {
+  transform: translateY(-50%) rotate(-6deg);
+}
+.eyebrow svg {
+  width: 19px;
+}
+h3 {
+  font-size: clamp(30px, 3vw, 44px);
+  margin: 15px 0 6px;
+}
+.card p {
+  width: 55%;
+  color: #38332c;
+}
+.enter {
+  margin-top: auto;
+  padding-top: 28px;
+}
+footer {
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.shade {
+  position: fixed;
+  inset: 0;
+  background: #19191685;
+  display: grid;
+  place-items: center;
+  z-index: 5;
+  padding: 14px;
+}
+.panel {
+  width: min(510px, 100%);
+  background: var(--paper);
+  padding: 32px;
+  border-radius: 22px;
+  position: relative;
+  max-height: 90dvh;
+  overflow: auto;
+}
+.close {
+  position: absolute;
+  right: 16px;
+  top: 16px;
+  padding: 8px;
+}
+.step {
+  margin: 22px 0;
+  align-items: start;
+  gap: 18px;
+}
+.step svg {
+  flex-shrink: 0;
+  color: #df4816;
+}
+.step p {
+  font-size: 15px;
+  margin-top: 4px;
+}
+@media (max-width: 950px) {
+  .links {
+    gap: 16px;
+  }
+  .wrap {
+    width: 91%;
+  }
+  .intro {
+    width: 54%;
+  }
+  .hand {
+    width: 52%;
+    right: -5%;
+  }
+  .actions {
+    gap: 16px;
+  }
+  .card {
+    padding: 22px;
+  }
+  .intro p {
+    max-width: 93%;
+  }
+  .card p {
+    font-size: 14px;
+  }
+  .actions .pill {
+    font-size: 15px;
+    padding: 0 18px;
+  }
+}
+@media (max-width: 760px) {
+  nav {
+    height: 68px;
+  }
+  .links {
+    display: none;
+  }
+  .logo {
+    font-size: 24px;
+  }
+  .logo img {
+    width: 28px;
+  }
+  .pill {
+    font-size: 14px;
+    padding: 0 16px;
+    gap: 8px;
+    height: 42px;
+  }
+  .hero .wrap {
+    display: flex;
+    flex-direction: column-reverse;
+  }
+  .intro {
+    width: 100%;
+    padding: 40px 0 0;
+  }
+  .intro p {
+    max-width: 420px;
+    font-size: 16px;
+  }
+  h1 {
+    font-size: min(16vw, 84px);
+    margin: 20px 0;
+  }
+  .hand {
+    position: relative;
+    width: min(94%, 460px);
+    align-self: end;
+    right: -5%;
+    margin-top: 22px;
+  }
+  .actions {
+    margin-top: 21px;
+    font-size: 14px;
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+  .actions .pill {
+    height: 47px;
+    padding: 0 14px;
+  }
+  .watch {
+    gap: 6px;
+  }
+  .watch i {
+    width: 29px;
+    height: 29px;
+  }
+  .cards {
+    grid-template-columns: 1fr;
+    gap: 18px;
+    margin-top: 20px;
+  }
+  #modes {
+    padding: 32px 0;
+  }
+  .art {
+    width: 43%;
+    max-height: 92%;
+  }
+  footer {
+    flex-wrap: wrap;
+    padding: 16px 0;
+    height: auto;
+  }
+  .panel {
+    padding: 24px;
+  }
+}
+@media (min-width: 1500px) {
+  .hand {
+    width: min(55vw, 880px);
+    max-height: 99%;
+    object-fit: fill;
+    object-position: right bottom;
+  }
+}
+@media (min-width: 1690px) {
+  .hand {
+    right: calc((1236px - 100vw) / 2);
+    width: calc(50vw - 34px);
+  }
+}

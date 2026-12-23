@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: write-pad-api
+    runtime: node
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: CLIENT_ORIGIN
+        sync: false
