@@ -24,6 +24,9 @@ test("distinguish gestures and keep a pinch through small fluctuations", () => {
   p[9].y = 0.4;
   p[4].x = 0.2;
   assert.equal(pose(p, 1), "Fist");
+  p[4].x = 0;
+  assert.equal(pose(p, 1), "Pinch");
+  p[4].x = 0.2;
   p[8].y = 0.1;
   assert.equal(pose(p, 1), "Point");
   for (const i of [12, 16, 20]) p[i].y = 0.1;
@@ -90,5 +93,51 @@ test(
     ]);
     headers.authorization = "Bearer " + randomBytes(32).toString("hex");
     assert.deepEqual(await fetch(url, { headers }).then((r) => r.json()), []);
+  },
+);
+
+test(
+  "cloud pages and deletion stay scoped to one guest",
+  { skip: !process.env.TEST_MONGODB_URI },
+  async (t) => {
+    const client = new MongoClient(process.env.TEST_MONGODB_URI);
+    const collection = client.db().collection("test_" + randomUUID());
+    t.after(async () => {
+      await collection.drop();
+      await client.close();
+    });
+    const url = (await listen(t, collection)) + "/boards";
+    const guest = () => ({
+      authorization: "Bearer " + randomBytes(32).toString("hex"),
+      "content-type": "application/json",
+    });
+    const headers = guest();
+    for (let i = 0; i < 5; i++) {
+      const r = await fetch(url, {
+        headers,
+        method: "PUT",
+        body: JSON.stringify({ ...board, id: randomUUID() }),
+      });
+      assert.equal(r.status, 200);
+    }
+    const get = (page) =>
+      fetch(url + "?page=" + page, { headers }).then((r) => r.json());
+    const a = await get(0),
+      b = await get(1);
+    assert.equal(a.boards.length, 4);
+    assert.equal(a.more, true);
+    assert.equal(b.boards.length, 1);
+    assert.equal(b.more, false);
+    const path = url + "/" + b.boards[0].id;
+    assert.equal(
+      (await fetch(path, { headers: guest(), method: "DELETE" })).status,
+      404,
+    );
+    assert.equal(
+      (await fetch(path, { headers, method: "DELETE" })).status,
+      204,
+    );
+    assert.equal((await get(0)).more, false);
+    assert.equal((await fetch(url + "?page=-1", { headers })).status, 400);
   },
 );

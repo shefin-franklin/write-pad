@@ -28,19 +28,83 @@ export function inside([x, y], poly) {
   }
   return hit;
 }
-export function touches(s, [x, y]) {
-  return s.points.some(([u, v], i, p) => {
-    const [a, b] = p[i - 1] || p[i],
-      dx = u - a,
-      dy = v - b;
-    const t = Math.min(
-      1,
-      Math.max(0, ((x - a) * dx + (y - b) * dy) / (dx * dx + dy * dy || 1)),
+function distanceToSegment([x, y], [a, b], [u, v]) {
+  const dx = u - a,
+    dy = v - b;
+  const t = Math.min(
+    1,
+    Math.max(0, ((x - a) * dx + (y - b) * dy) / (dx * dx + dy * dy || 1)),
+  );
+  return Math.hypot(x - a - dx * t, y - b - dy * t);
+}
+
+function cross(a, b, c) {
+  return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+}
+
+function intersects(a, b, c, d) {
+  for (let i = 0; i < 2; i++) {
+    if (
+      Math.max(a[i], b[i]) < Math.min(c[i], d[i]) ||
+      Math.max(c[i], d[i]) < Math.min(a[i], b[i])
+    )
+      return false;
+  }
+  return (
+    cross(a, b, c) * cross(a, b, d) <= 0 && cross(c, d, a) * cross(c, d, b) <= 0
+  );
+}
+
+// Test the entire eraser sweep, including the gaps between camera frames.
+export function touches(s, from, to = from) {
+  const radius = 18 + s.size / 2;
+  return s.points.some((b, i, points) => {
+    const a = points[i - 1] ?? b;
+    return (
+      distanceToSegment(from, a, b) <= radius ||
+      (to !== from &&
+        (intersects(from, to, a, b) ||
+          distanceToSegment(to, a, b) <= radius ||
+          distanceToSegment(a, from, to) <= radius ||
+          distanceToSegment(b, from, to) <= radius))
     );
-    return Math.hypot(x - a - dx * t, y - b - dy * t) < 18 + s.size / 2;
   });
 }
+
+export function lassoSelection(strokes, path) {
+  if (
+    path.length < 3 ||
+    path.every((p) => Math.hypot(p[0] - path[0][0], p[1] - path[0][1]) < 8)
+  ) {
+    const single = strokes.findLast((s) => touches(s, path[0]));
+    return single ? [single] : [];
+  }
+  const [l, t, w, h] = bounds([{ points: path }]);
+  return strokes.filter(({ points }) => {
+    if (inside(points[0], path)) return true;
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1],
+        b = points[i];
+      if (
+        Math.max(a[0], b[0]) < l ||
+        Math.min(a[0], b[0]) > l + w ||
+        Math.max(a[1], b[1]) < t ||
+        Math.min(a[1], b[1]) > t + h
+      )
+        continue;
+      if (path.some((p, j) => intersects(a, b, p, path[(j + 1) % path.length])))
+        return true;
+    }
+    return false;
+  });
+}
+
+export function constrain([x, y]) {
+  return [Math.min(W, Math.max(0, x)), Math.min(H, Math.max(0, y))];
+}
+
 export function bounds(strokes) {
+  if (!strokes.length) return [0, 0, 0, 0];
   let l = Infinity,
     t = Infinity,
     r = -Infinity,
@@ -56,13 +120,24 @@ export function bounds(strokes) {
 }
 export function move(strokes, dx, dy) {
   const [l, t, w, h] = bounds(strokes);
-  dx = Math.min(W - l - 16, Math.max(-l - w + 16, dx));
-  dy = Math.min(H - t - 16, Math.max(-t - h + 16, dy));
+  dx = Math.min(W - l - w + 16, Math.max(-l - 16, dx));
+  dy = Math.min(H - t - h + 16, Math.max(-t - 16, dy));
+  if (!dx && !dy) return strokes;
   return strokes.map((s) => ({
     ...s,
     points: s.points.map(([x, y]) => [x + dx, y + dy]),
   }));
 }
+export function duplicateSelection(strokes) {
+  const [l, t, w, h] = bounds(strokes);
+  const offset = (min, span, limit) =>
+    limit - min - span + 16 >= 45 || limit - min - span + 16 > min + 16
+      ? 45
+      : -45;
+  const copy = move(strokes, offset(l, w, W), offset(t, h, H));
+  return copy === strokes ? structuredClone(strokes) : copy;
+}
+
 export function render(canvas, strokes, selected = [], lasso = []) {
   const c = canvas.getContext("2d");
   c.clearRect(0, 0, W, H);
@@ -82,12 +157,19 @@ export function render(canvas, strokes, selected = [], lasso = []) {
   if (selected.length) {
     c.strokeStyle = "#6940eb";
     c.lineWidth = 3;
-    c.strokeRect(...bounds(selected));
+    const [x, y, w, h] = bounds(selected);
+    c.strokeRect(
+      Math.max(2, x),
+      Math.max(2, y),
+      Math.min(W - 2, x + w) - Math.max(2, x),
+      Math.min(H - 2, y + h) - Math.max(2, y),
+    );
   }
-  if (lasso.length) path({ points: lasso, color: "#6940eb", size: 4 });
+  if (lasso.length)
+    path({ points: [...lasso, lasso[0]], color: "#6940eb", size: 4 });
   c.restore();
 }
-export function download(strokes) {
+export function download(strokes, name = "WritePad") {
   const el = document.createElement("canvas");
   el.width = W;
   el.height = H;
@@ -97,7 +179,8 @@ export function download(strokes) {
   c.fillStyle = "white";
   c.fillRect(0, 0, W, H);
   const a = document.createElement("a");
-  a.download = "WritePad.png";
+  a.download =
+    (name.replace(/[^\p{L}\p{N} ._-]/gu, "-").trim() || "WritePad") + ".png";
   a.href = el.toDataURL();
   a.click();
 }

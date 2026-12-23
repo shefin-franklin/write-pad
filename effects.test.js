@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ballGeometry, project } from "./src/effects.js";
-import { palm, trackEffects } from "./src/tracking.js";
+import { palm, trackEffects, holdStroke } from "./src/tracking.js";
 
 function openHand(x, y = 0.45) {
   const points = Array.from({ length: 21 }, () => ({ x, y }));
@@ -56,4 +56,19 @@ test("one misclassified frame does not interrupt a beam", () => {
   assert.equal(glitch.gesture, "Palm");
   assert.equal(trackEffects(glitch, [hand], 1, 90).gesture, "Palm");
   assert.equal(trackEffects(glitch, [closed], 1, 160).gesture, "Fist");
+});
+
+test("duplicate palm detection does not create a phantom two-hand effect", () => {
+  const result = trackEffects(null, [openHand(0.5), openHand(0.51)], 1, 0);
+  assert.equal(result.hands.length, 1);
+  assert.equal(result.gesture, "Palm");
+});
+
+test("one missed frame at low frame rates preserves the stroke but a stall releases it", () => {
+  const stroke = { down: true, seen: 100, missingSince: 250 };
+  assert.equal(holdStroke(stroke, 250), true);
+  assert.equal(holdStroke(stroke, 340), true);
+  assert.equal(holdStroke(stroke, 460), false);
+  assert.equal(holdStroke({ ...stroke, missingSince: 600 }, 600), false);
+  assert.equal(holdStroke({ ...stroke, down: false }, 280), false);
 });

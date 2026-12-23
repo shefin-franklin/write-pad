@@ -12,9 +12,8 @@ import {
   Redo2,
   Download,
   FolderOpen,
-  Plus,
-  CloudUpload,
-  CloudDownload,
+  Eye,
+  EyeOff,
   Minus,
   Square,
   Circle,
@@ -30,17 +29,20 @@ import {
   H,
   colors,
   shape,
-  inside,
+  constrain,
+  lassoSelection,
+  duplicateSelection,
   touches,
   bounds,
   move,
   render,
   download,
 } from "./board";
-import { fresh, read, save, remote, api } from "./storage";
+import { fresh, library } from "./storage";
+import Gallery from "./Gallery";
 import { camera, pose } from "./camera";
 import { effects, project } from "./effects";
-import { trackEffects } from "./tracking";
+import { trackEffects, pointerPosition, holdStroke } from "./tracking";
 import "./studio.css";
 
 const tools = {
@@ -57,21 +59,12 @@ const tips = {
   Eraser: "Pinch over strokes to erase",
 };
 const sizes = [3, 7, 14, 26];
-function Tile({ board, onClick }) {
-  const ref = useRef();
-  useEffect(() => render(ref.current, board.strokes), [board]);
-  return (
-    <button className="tile" onClick={onClick}>
-      <canvas ref={ref} width={W} height={H} />
-      {board.name}
-    </button>
-  );
-}
-
 export default function Studio({ initial, exit }) {
+  const [tint, setTint] = useState(0);
   const [fx, setFx] = useState(initial === "fx"),
     [dialog, setDialog] = useState(initial === "boards" ? "boards" : "");
-  const [boards, setBoards] = useState(read),
+  const [store] = useState(library);
+  const [boards, setBoards] = useState(store.boards),
     [tool, setTool] = useState("Pen"),
     [color, setColor] = useState(colors[0]),
     [size, setSize] = useState(7);
@@ -79,38 +72,41 @@ export default function Studio({ initial, exit }) {
     [message, notify] = useState(""),
     [cam, setCam] = useState(false),
     [tracking, setTracking] = useState(""),
-    [cloud, setCloud] = useState(false),
-    [backups, setBackups] = useState([]),
-    [page, paginate] = useState(0),
-    [saved, setSaved] = useState(true);
+    [preview, setPreview] = useState(true),
+    [saveError, setSaveError] = useState("");
   const canvas = useRef(),
     video = useRef(),
     overlay = useRef(),
     cursor = useRef(),
     frame = useRef(),
     action = useRef(),
-    history = useRef({ undo: [], redo: [] });
+    histories = useRef(new Map());
   const board = boards[0],
     strokes = board.strokes;
-  const { undo, redo } = history.current;
+  const historiesById = histories.current;
+  if (!historiesById.has(board.id)) {
+    if (historiesById.size >= 10)
+      historiesById.delete(historiesById.keys().next().value);
+    historiesById.set(board.id, { undo: [], redo: [] });
+  }
+  const { undo, redo } = historiesById.get(board.id);
   const modal = (name) => {
-    paginate(0);
+    if (action.current) cancel();
     setDialog(name);
   };
   useEffect(() => {
-    fetch(api + "/health")
-      .then((r) => r.json())
-      .then((r) => setCloud(r.cloud))
-      .catch(() => {});
-  }, []);
+    setSaveError(store.save(boards));
+  }, [boards, store]);
   useEffect(() => {
-    try {
-      save(boards);
-      setSaved(true);
-    } catch {
-      setSaved(false);
-    }
-  }, [boards]);
+    const warn = (e) => {
+      if (saveError) {
+        e.preventDefault();
+        e.returnValue = true;
+      }
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [saveError]);
   useEffect(() => {
     if (message) {
       const id = setTimeout(() => notify(""), 3500);
@@ -139,24 +135,61 @@ export default function Studio({ initial, exit }) {
     select([]);
   }
   function open(item) {
-    history.current = { undo: [], redo: [] };
+    setTool("Pen");
     setBoards([item, ...boards.filter((b) => b.id !== item.id)]);
     modal("");
     select([]);
     setFx(false);
   }
   function duplicate() {
-    const copy = move(selected, 45, 45);
+    if (!selected.length) return;
+    const copy = duplicateSelection(selected);
     commit([...strokes, ...copy], copy);
   }
-  function begin(p) {
+  function remove(id) {
+    historiesById.delete(id);
+    const remaining = boards.filter((b) => b.id !== id);
+    if (board.id === id) select([]);
+    setBoards(remaining.length ? remaining : [fresh()]);
+  }
+  function applyStyle(nextColor, nextSize) {
+    if (!selected.length) return;
+    if (
+      selected.every(
+        (s) =>
+          s.color === (nextColor ?? s.color) && s.size === (nextSize ?? s.size),
+      )
+    )
+      return;
+    const changed = [];
+    const next = strokes.map((s) => {
+      if (!selected.includes(s)) return s;
+      const updated = {
+        ...s,
+        color: nextColor ?? s.color,
+        size: nextSize ?? s.size,
+      };
+      changed.push(updated);
+      return updated;
+    });
+    commit(next, changed);
+  }
+  function begin(p, owner = "air") {
     if (fx || dialog || action.current) return;
+    p = constrain(p);
     const [x, y] = p;
     const [l, t, w, h] = bounds(selected);
     const moving =
-      tool === "Lasso" && x >= l && x <= l + w && y >= t && y <= t + h;
+      selected.length &&
+      tool === "Lasso" &&
+      x >= l &&
+      x <= l + w &&
+      y >= t &&
+      y <= t + h;
     action.current = {
       start: p,
+      owner,
+      last: p,
       path: [p],
       kind: moving ? "Move" : tool,
       next: strokes,
@@ -166,15 +199,20 @@ export default function Studio({ initial, exit }) {
   function drag(p) {
     const a = action.current;
     if (!a) return;
+    if (a.kind !== "Move") p = constrain(p);
     const [x, y] = p;
     if (a.kind === "Move") {
       a.selection = move(selected, x - a.start[0], y - a.start[1]);
-      a.next = strokes.map((s) =>
-        selected.includes(s) ? a.selection[selected.indexOf(s)] : s,
-      );
+      const moved = new Map(selected.map((s, i) => [s, a.selection[i]]));
+      a.next =
+        a.selection === selected
+          ? strokes
+          : strokes.map((s) => moved.get(s) ?? s);
     } else if (a.kind === "Eraser") {
-      if (a.next.some((s) => touches(s, p)))
-        a.next = a.next.filter((s) => !touches(s, p));
+      const kept = a.next.filter((s) => !touches(s, a.last, p));
+      a.last = p;
+      if (kept.length === a.next.length) return;
+      a.next = kept;
     } else {
       const last = a.path.at(-1);
       if (Math.hypot(last[0] - x, last[1] - y) > 1) a.path.push(p);
@@ -190,15 +228,18 @@ export default function Studio({ initial, exit }) {
     if (!a) return;
     action.current = null;
     if (a.kind === "Lasso") {
-      const group = strokes.filter((s) =>
-        s.points.some((p) => inside(p, a.path)),
-      );
-      if (!group.length) {
-        const single = strokes.findLast((s) => touches(s, a.start));
-        if (single) group.push(single);
-      }
-      select(group);
+      select(lassoSelection(strokes, a.path));
+    } else if (
+      ["Box", "Oval", "Line"].includes(a.kind) &&
+      a.path.length === 1
+    ) {
+      render(canvas.current, strokes, selected);
     } else commit(a.next, a.selection);
+  }
+  function cancel() {
+    action.current = null;
+    air.current.down = false;
+    render(canvas.current, strokes, selected);
   }
   function coords(x, y) {
     const rect = canvas.current.getBoundingClientRect();
@@ -213,15 +254,38 @@ export default function Studio({ initial, exit }) {
   useEffect(() => {
     function key(e) {
       if (e.key === "Escape") {
-        modal("");
-        select([]);
+        if (dialog) modal("");
+        else if (action.current) cancel();
+        else select([]);
+        return;
       }
       if (fx || dialog || action.current) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
         e.shiftKey ? travel(redo, undo) : travel(undo, redo);
       }
-      if (e.key === "Delete" && selected.length)
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        travel(redo, undo);
+      }
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        e.key.toLowerCase() === "d" &&
+        selected.length
+      ) {
+        e.preventDefault();
+        duplicate();
+      }
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        e.key.toLowerCase() === "a" &&
+        strokes.length
+      ) {
+        e.preventDefault();
+        setTool("Lasso");
+        select(strokes);
+      }
+      if ((e.key === "Delete" || e.key === "Backspace") && selected.length)
         commit(strokes.filter((s) => !selected.includes(s)));
     }
     window.addEventListener("keydown", key);
@@ -258,6 +322,12 @@ export default function Studio({ initial, exit }) {
     const now = performance.now();
     const dot = cursor.current;
     if (!dot) return;
+    air.current.btn?.classList.remove("aimed");
+    if (action.current && action.current.owner !== "air") {
+      dot.hidden = true;
+      air.current = {};
+      return;
+    }
     const hand = hands[0];
     if (fx) {
       scene.current = trackEffects(scene.current, hands, aspect, now);
@@ -278,12 +348,20 @@ export default function Studio({ initial, exit }) {
     const state = air.current;
     if (!hand) {
       dot.hidden = true;
-      if (state.down && now - state.seen < 100) return;
+      state.missingSince ??= now;
+      if (holdStroke(state, now)) return;
       if (state.down) end();
       air.current = {};
       setTracking("Show one hand");
       return;
     }
+    if (state.seen && now - state.seen > 450) {
+      if (state.down) end();
+      air.current = {};
+      dot.hidden = true;
+      return;
+    }
+    state.missingSince = null;
     state.seen = now;
     const gesture = pose(hand, aspect, state.gesture);
     if (!fx) setTracking(gesture);
@@ -306,11 +384,18 @@ export default function Studio({ initial, exit }) {
     } else {
       state.grip = null;
     }
-    const clamp = (v, max) => Math.min(max - 2, Math.max(2, v));
-    state.x = clamp(state.x == null ? x : state.x * 0.45 + x * 0.55, w);
-    state.y = clamp(state.y == null ? y : state.y * 0.45 + y * 0.55, h);
+    Object.assign(state, pointerPosition(state, x, y, w, h));
     const target = document.elementFromPoint(state.x, state.y);
-    const btn = target?.closest("button:enabled");
+    const aiming =
+      gesture === "Point" || gesture === "Pinch" || gesture === "Aim";
+    if (
+      state.blocked &&
+      (!target?.closest("button") ||
+        Math.hypot(state.x - state.blocked.x, state.y - state.blocked.y) > 38)
+    )
+      state.blocked = null;
+    const btn =
+      aiming && !state.blocked ? target?.closest("button:enabled") : null;
     const pressed =
       gesture === "Pinch" ||
       (gesture === "Fist" && tool === "Lasso" && selected.length > 0);
@@ -323,6 +408,7 @@ export default function Studio({ initial, exit }) {
         state.down = false;
       }
     } else if (btn) {
+      btn.classList.add("aimed");
       if (state.btn !== btn) {
         state.btn = btn;
         state.enter = now;
@@ -334,13 +420,21 @@ export default function Studio({ initial, exit }) {
         (progress === 1 || (gesture === "Pinch" && state.gesture !== "Pinch"))
       ) {
         state.fired = true;
+        state.blocked = { x: state.x, y: state.y };
+        btn.classList.remove("aimed");
         btn.click();
       }
     } else {
       state.btn = null;
-      if (!fx && pressed && !state.pressed && target === canvas.current) {
+      if (
+        !fx &&
+        pressed &&
+        !state.pressed &&
+        !state.blocked &&
+        target === canvas.current
+      ) {
         begin(p);
-        state.down = true;
+        state.down = action.current?.owner === "air";
       }
     }
     Object.assign(state, { gesture, pressed });
@@ -358,10 +452,19 @@ export default function Studio({ initial, exit }) {
   useEffect(() => {
     if (!cam) return;
     setTracking("Starting…");
+    let timeout;
     const stop = camera(
       video.current,
-      (h, a) => frame.current(h, a),
+      (h, a) => {
+        frame.current(h, a);
+        // Keep the watchdog armed even if the last result was a missed frame.
+        if (h.length) {
+          clearTimeout(timeout);
+          timeout = setTimeout(() => frame.current([], a), 500);
+        }
+      },
       (error) => {
+        air.current.seen = 0;
         frame.current([]);
         notify(error);
         setCam(false);
@@ -369,24 +472,12 @@ export default function Studio({ initial, exit }) {
       () => (fxEnabled.current ? 2 : 1),
     );
     return () => {
+      clearTimeout(timeout);
+      air.current.btn?.classList.remove("aimed");
       stop();
       air.current = {};
     };
   }, [cam]);
-  async function backup(upload) {
-    try {
-      const result = await remote(upload ? board : undefined);
-      if (upload) notify("Saved to your private cloud library");
-      else {
-        setBackups(result);
-        modal("cloud");
-      }
-    } catch (err) {
-      notify(err.message);
-    }
-  }
-  const list = dialog === "cloud" ? backups : boards;
-  const isGallery = ["boards", "cloud"].includes(dialog);
   function button(label, Icon, click, active = false, disabled = false) {
     return (
       <button
@@ -399,29 +490,58 @@ export default function Studio({ initial, exit }) {
       >
         <Icon size={21} />
         <small>{label}</small>
+        {label === "Palette" && (
+          <i className="ink" style={{ background: color }} />
+        )}
       </button>
     );
   }
   return (
     <div className={"studio " + (fx ? "fx" : "")}>
-      <video ref={video} muted playsInline hidden={!cam} />
-      <canvas className="energy" ref={overlay} hidden={!fx || !cam} />
-      <div className="studioTop">
-        {button("Home", ArrowLeft, exit)}
-        <strong>{fx ? "Power FX" : "Air Canvas"}</strong>
+      <video ref={video} muted playsInline hidden={!cam || (!fx && !preview)} />
+      <canvas
+        className="energy"
+        style={{ filter: tint ? "hue-rotate(" + tint + "deg)" : "none" }}
+        ref={overlay}
+        hidden={!fx || !cam}
+      />
+      <div className="studioTop" inert={!!dialog}>
+        {button("Home", ArrowLeft, () => (saveError ? modal("leave") : exit()))}
+        <strong title={fx ? "Power FX" : board.name}>
+          {fx ? "Power FX" : board.name}
+        </strong>
         {!fx && (
-          <span className="save">
-            {saved ? "Autosaved locally" : "Storage full • Export now"}
-          </span>
+          <span className="save">{saveError || "Autosaved locally"}</span>
         )}
         <div className="spacer" />
+        {fx &&
+          button("Color", Palette, () => {
+            setTint((tint + 90) % 360);
+            notify(
+              tint === 270
+                ? "Original colors"
+                : "Color variation " + (1 + tint / 90),
+            );
+          })}
+        {cam &&
+          !fx &&
+          button(
+            preview ? "Hide view" : "Show view",
+            preview ? EyeOff : Eye,
+            () => setPreview(!preview),
+          )}
         {button(fx ? "Canvas" : "Power FX", fx ? PenLine : Zap, () => {
           end();
-          air.current = {};
+          air.current.btn?.classList.remove("aimed");
+          air.current = {
+            blocked: { x: air.current.x, y: air.current.y },
+            pressed: true,
+          };
+          setTracking("Detecting…");
           setFx(!fx);
         })}
         {!fx && button("Boards", FolderOpen, () => modal("boards"))}
-        {!fx && button("PNG", Download, () => download(strokes))}
+        {!fx && button("PNG", Download, () => download(strokes, board.name))}
         <button
           className={"pill " + (cam ? "black" : "orange")}
           onClick={() => {
@@ -433,7 +553,7 @@ export default function Studio({ initial, exit }) {
           {cam ? "Stop camera" : "Enable camera"}
         </button>
       </div>
-      <div className="workspace" hidden={fx}>
+      <div className="workspace" hidden={fx} inert={!!dialog}>
         <aside>
           {Object.entries(tools).map(([name, Icon]) =>
             button(
@@ -453,16 +573,27 @@ export default function Studio({ initial, exit }) {
             width={W}
             height={H}
             ref={canvas}
+            aria-label="Drawing canvas"
             onPointerDown={(e) => {
+              if (!e.isPrimary || e.button !== 0 || action.current) return;
               e.currentTarget.setPointerCapture(e.pointerId);
-              begin(pointer(e));
+              begin(pointer(e), e.pointerId);
             }}
             onPointerMove={(e) => {
-              if (e.currentTarget.hasPointerCapture(e.pointerId))
-                drag(pointer(e));
+              if (action.current?.owner === e.pointerId) drag(pointer(e));
             }}
-            onPointerUp={end}
-            onPointerCancel={end}
+            onPointerUp={(e) => {
+              if (action.current?.owner === e.pointerId) {
+                drag(pointer(e));
+                end();
+              }
+            }}
+            onPointerCancel={(e) => {
+              if (action.current?.owner === e.pointerId) cancel();
+            }}
+            onLostPointerCapture={(e) => {
+              if (action.current?.owner === e.pointerId) cancel();
+            }}
           />
         </div>
         <aside>
@@ -498,11 +629,28 @@ export default function Studio({ initial, exit }) {
           : cam
             ? "Hover for 1s to select · " +
               (tips[tool] || "Pinch and drag to draw")
-            : "Draw with mouse or touch, or enable your camera"}
+            : selected.length
+              ? selected.length +
+                " selected · Drag to move · Palette to restyle"
+              : tips[tool] && tool !== "Pen"
+                ? tool === "Lasso"
+                  ? "Circle or tap strokes to select · Drag to move"
+                  : "Drag to erase whole strokes"
+                : "Draw with mouse or touch, or enable your camera"}
       </div>
+      {saveError && (
+        <div className="storageWarning" role="alert">
+          {saveError} · Export before leaving
+        </div>
+      )}
       {dialog && (
         <div className="shade">
-          <section className="panel" role="dialog">
+          <section
+            className="panel"
+            role="dialog"
+            aria-modal="true"
+            aria-label={dialog}
+          >
             <button
               className="close"
               aria-label="Close"
@@ -510,63 +658,37 @@ export default function Studio({ initial, exit }) {
             >
               <X />
             </button>
-            {isGallery && (
+            {dialog === "boards" && (
+              <Gallery
+                boards={boards}
+                open={open}
+                remove={remove}
+                error={saveError}
+                notify={notify}
+                update={(item) =>
+                  setBoards(boards.map((b) => (b.id === item.id ? item : b)))
+                }
+              />
+            )}
+            {dialog === "leave" && (
               <>
-                <h2>{dialog === "cloud" ? "Cloud backups" : "My boards"}</h2>
+                <h2>Unsaved changes</h2>
                 <p>
-                  {dialog === "cloud"
-                    ? "Open a backup as a new local copy."
-                    : "Saved on this browser. Clearing site data removes boards and cloud access."}
+                  Export your drawing before leaving. Changes that could not be
+                  saved will be lost.
                 </p>
                 <div className="shelf">
-                  {button("New board", Plus, () => open(fresh()))}
-                  {cloud &&
-                    dialog === "boards" &&
-                    button("Back up", CloudUpload, () => backup(true))}
-                  {cloud &&
-                    button(
-                      dialog === "cloud" ? "Local" : "Cloud",
-                      CloudDownload,
-                      () =>
-                        dialog === "cloud" ? modal("boards") : backup(false),
-                    )}
+                  <button onClick={() => modal("")}>Stay</button>
+                  <button onClick={() => download(strokes, board.name)}>
+                    Export PNG
+                  </button>
+                  <button onClick={exit}>Leave anyway</button>
                 </div>
-                <div className="tiles">
-                  {list.slice(page * 4, page * 4 + 4).map((b) => (
-                    <Tile
-                      key={b.id}
-                      board={b}
-                      onClick={() =>
-                        open(dialog === "cloud" ? { ...b, id: fresh().id } : b)
-                      }
-                    />
-                  ))}
-                </div>
-                {!list.length && <p>No backups yet.</p>}
-                {list.length > 4 && (
-                  <div className="shelf">
-                    {button(
-                      "Previous",
-                      ChevronLeft,
-                      () => paginate(page - 1),
-                      false,
-                      !page,
-                    )}
-                    {page + 1}
-                    {button(
-                      "Next",
-                      ChevronRight,
-                      () => paginate(page + 1),
-                      false,
-                      (page + 1) * 4 >= list.length,
-                    )}
-                  </div>
-                )}
               </>
             )}
             {dialog === "palette" && (
               <>
-                <h2>Pen settings</h2>
+                <h2>{selected.length ? "Style selection" : "Pen settings"}</h2>
                 <div className="shelf">
                   {colors.map((c) => (
                     <button
@@ -574,19 +696,36 @@ export default function Studio({ initial, exit }) {
                       key={c}
                       aria-label={c}
                       style={{ background: c }}
-                      onClick={() => setColor(c)}
+                      onClick={() => {
+                        setColor(c);
+                        applyStyle(c, null);
+                      }}
                     >
-                      {c === color && <Check />}
+                      {(selected.length
+                        ? selected.every((s) => s.color === c)
+                        : c === color) && <Check />}
                     </button>
                   ))}
                 </div>
                 <div className="shelf">
                   {sizes.map((s) => (
                     <button
-                      className={"tool " + (s === size ? "active" : "")}
+                      className={
+                        "tool " +
+                        ((
+                          selected.length
+                            ? selected.every((item) => item.size === s)
+                            : s === size
+                        )
+                          ? "active"
+                          : "")
+                      }
                       key={s}
                       aria-label={s + " px"}
-                      onClick={() => setSize(s)}
+                      onClick={() => {
+                        setSize(s);
+                        applyStyle(null, s);
+                      }}
                     >
                       <i
                         style={{

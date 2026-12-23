@@ -3,32 +3,8 @@ import cors from "cors";
 import { rateLimit } from "express-rate-limit";
 import { createHash } from "node:crypto";
 
-export function valid(board) {
-  return (
-    typeof board?.id === "string" &&
-    /^[a-f0-9-]{36}$/.test(board.id) &&
-    typeof board.name === "string" &&
-    board.name.length <= 120 &&
-    Array.isArray(board.strokes) &&
-    board.strokes.length <= 10000 &&
-    board.strokes.every(
-      (s) =>
-        typeof s?.color === "string" &&
-        /^#[a-f0-9]{6}$/i.test(s.color) &&
-        Number.isFinite(s.size) &&
-        s.size > 0 &&
-        s.size <= 60 &&
-        Array.isArray(s.points) &&
-        s.points.length &&
-        s.points.every(
-          (p) =>
-            Array.isArray(p) &&
-            p.length === 2 &&
-            p.every((x) => Number.isFinite(x) && Math.abs(x) <= 10000),
-        ),
-    )
-  );
-}
+import { valid } from "../src/validation.js";
+export { valid };
 export function app(collection) {
   const server = express();
   server.disable("x-powered-by");
@@ -77,13 +53,29 @@ export function app(collection) {
       res.json({ ok: true });
     },
   );
-  server.get("/api/boards", async (_, res) => {
+  server.delete("/api/boards/:id", async (req, res) => {
+    if (!/^[a-f0-9-]{36}$/.test(req.params.id)) return res.sendStatus(400);
+    const result = await collection.deleteOne({
+      owner: res.locals.owner,
+      id: req.params.id,
+    });
+    res.sendStatus(result.deletedCount ? 204 : 404);
+  });
+  server.get("/api/boards", async (req, res) => {
+    const paged = req.query.page !== undefined;
+    const page = Number(req.query.page ?? 0);
+    if (!Number.isSafeInteger(page) || page < 0 || page > 1000000)
+      return res.sendStatus(400);
     const list = await collection
       .find({ owner: res.locals.owner }, { projection: { doc: 1 } })
-      .sort({ updated: -1 })
-      .limit(20)
+      .sort({ updated: -1, _id: -1 })
+      .skip(page * 4)
+      .limit(paged ? 5 : 20)
       .toArray();
-    res.json(list.map((entry) => entry.doc));
+    const boards = list.map((entry) => entry.doc);
+    if (paged)
+      return res.json({ boards: boards.slice(0, 4), more: boards.length > 4 });
+    res.json(boards);
   });
   server.use((err, req, res, next) => res.sendStatus(err.status || 500));
   return server;

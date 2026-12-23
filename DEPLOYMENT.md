@@ -94,7 +94,7 @@ Both static files should return HTTP 200. The preflight should return 204, with 
 - [ ] Draw with a mouse or touch, export a PNG, refresh and verify local autosave.
 - [ ] On HTTPS, allow the camera. Point at a tool for one second, pinch to draw, release, then lasso and move a stroke. In Power FX, try an open palm, a fist and a pointing finger. Raise both hands and check that the energy ball follows the midpoint and grows as you spread your hands. Stop the camera.
 - [ ] Select **Boards → Back up**, create a new board, then select **Boards → Cloud** and open the saved snapshot. Confirm it opens as a local copy.
-- [ ] Open the same site in a fresh browser profile. The first guest's backups should be absent.
+- [ ] Open the same site in a fresh browser profile. The first guest's backups should be absent. In the original browser, delete only the test backup and confirm its local copy still opens.
 
 ## Local setup and tests
 
@@ -110,9 +110,9 @@ npm run build
 npm run dev
 ```
 
-On PowerShell use `Copy-Item .env.example .env` for the copy step. Open `http://localhost:3000`. Leave `VITE_API_URL` blank so Vite forwards `/api` to Express on the local `PORT`. Restart development processes after changing `.env`. Existing shell variables take precedence. The default test run runs the drawing, effects, and API checks and skips the MongoDB integration test.
+On PowerShell use `Copy-Item .env.example .env` for the copy step. Open `http://localhost:3000`. Leave `VITE_API_URL` blank so Vite forwards `/api` to Express on the local `PORT`. Restart development processes after changing `.env`. Existing shell variables take precedence. The default test run runs the drawing, effects, and API checks and skips the MongoDB integration tests.
 
-To enable local backups and the integration test, run the following once with Docker available.
+To enable local backups and the integration tests, run the following once with Docker available.
 
 ```sh
 docker run -d --name writepad-db -p 127.0.0.1:27017:27017 -v writepad-data:/data/db mongo:8.0
@@ -125,7 +125,7 @@ MONGODB_URI=mongodb://127.0.0.1:27017/writepad
 TEST_MONGODB_URI=mongodb://127.0.0.1:27017/writepad_test
 ```
 
-Use a dedicated test database. The integration test creates and drops a temporary collection. Check `curl -fsS http://localhost:3000/api/health` to verify the development proxy. The local Docker command uses loopback and is intended only for development.
+Use a dedicated test database. Each database test creates and drops a temporary collection. Check `curl -fsS http://localhost:3000/api/health` to verify the development proxy. The local Docker command uses loopback and is intended only for development.
 
 ## Troubleshooting
 
@@ -143,5 +143,5 @@ Use a dedicated test database. The integration test creates and drops a temporar
 
 - When automatic deployments are enabled, pushes to `main` trigger builds. Check both provider dashboards for the intended commit and repeat step 5. Keep API changes compatible with the previous frontend during rollout.
 - If a release fails, restore the last working Vercel production deployment and roll back the Render service to a compatible successful deploy. Verify environment variables separately. Code rollback does not restore database contents.
-- Guest access depends on a key stored in the browser. Clearing site data loses access. The gallery returns the 20 most recently updated backups per guest. Set an Atlas backup policy appropriate to your plan, monitor usage and define a retention policy before public launch.
+- Guest access depends on a key stored in the browser. Clearing site data loses access. The gallery pages through backups in groups of four, most recent first. Set an Atlas backup policy appropriate to your plan, monitor usage and define a retention policy before public launch.
 - Keep `.env` and all credentials out of Git. If a database password is exposed, rotate it in Atlas, update Render, redeploy and verify a backup and restore.

@@ -32,14 +32,17 @@ export const HOLD_MS = 180;
 // Only used by Power FX. Pen gestures stay responsive on the drawing board.
 export function trackEffects(last, hands, aspect, now) {
   if (last && (now - last.seen > 450 || aspect !== last.aspect)) last = null;
-  const pair = hands.length >= 2;
+  // Overlapping detections of the same palm should not produce a second effect.
+  const pair =
+    hands.length >= 2 &&
+    distance(palm(hands[0]), palm(hands[1]), aspect) > 0.045;
   if (
     !hands.length ||
     (last?.hands.length === 2 && !pair && now - last.seen < HOLD_MS)
   ) {
     return last && now - last.seen < HOLD_MS ? last : null;
   }
-  let next = hands.slice(0, 2);
+  const next = hands.slice(0, pair ? 2 : 1);
   const old = last?.hands.length === next.length ? last.hands : null;
   // MediaPipe can swap its results even when neither hand has moved.
   if (pair && old) {
@@ -54,4 +57,23 @@ export function trackEffects(last, hands, aspect, now) {
   // Ignore isolated misclassifications without delaying a newly visible hand.
   const gesture = old && now - since < 70 ? last.gesture : candidate;
   return { hands: filtered, aspect, gesture, candidate, since, seen: now };
+}
+
+// Follow quick movements immediately while attenuating fingertip tremor.
+export function pointerPosition(previous, x, y, w, h) {
+  const clamp = (p, size) => Math.min(size - 2, Math.max(2, p));
+  const d = Math.hypot(x - previous.x, y - previous.y);
+  const weight = Number.isFinite(d) ? Math.min(0.75, 0.28 + d / 125) : 1;
+  return {
+    x: clamp((previous.x ?? x) * (1 - weight) + x * weight, w),
+    y: clamp((previous.y ?? y) * (1 - weight) + y * weight, h),
+  };
+}
+
+// Measure a dropout from the first missed frame. Slow inference alone should
+// not finish the stroke. A stalled stream must still release the drawing tool.
+export function holdStroke({ down, seen, missingSince }, now) {
+  return Boolean(
+    down && seen && now - seen < 450 && now - missingSince < HOLD_MS,
+  );
 }

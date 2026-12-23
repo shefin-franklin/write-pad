@@ -21,8 +21,12 @@ export function pose(points, aspect, previous) {
   const span = dist(0, 9);
   const extended = (i) => dist(i, 0) > dist(i - 2, 0) * 1.15;
   const others = [12, 16, 20].filter(extended).length;
-  if (!others && !extended(8)) return "Fist";
-  if (dist(4, 8) < span * (previous === "Pinch" ? 0.46 : 0.31)) return "Pinch";
+  const pinch = dist(4, 8) < span * (previous === "Pinch" ? 0.46 : 0.31);
+  // A curled index can still pinch beyond the knuckles.
+  if (!others && !extended(8)) {
+    return pinch && dist(8, 0) > span * 1.2 ? "Pinch" : "Fist";
+  }
+  if (pinch) return "Pinch";
   if (extended(8) && others === 3) return "Palm";
   if (extended(8) && !others) return "Point";
   return "Aim";
@@ -36,12 +40,22 @@ export function camera(video, onFrame, status, handLimit = () => 1) {
     limit,
     sending = false,
     lastTime = -1;
+  function closeTracker() {
+    const active = tracker;
+    tracker = null;
+    active?.close();
+  }
   function cleanup() {
     stop = true;
     cancelAnimationFrame(raf);
-    stream?.getTracks().forEach((t) => t.stop());
+    stream?.getTracks().forEach((t) => {
+      t.onended = null;
+      t.stop();
+    });
+
     if (video.srcObject === stream) video.srcObject = null;
-    if (!sending) tracker?.close();
+    stream = undefined;
+    if (!sending) closeTracker();
   }
   function fail(err) {
     if (stop) return;
@@ -69,7 +83,7 @@ export function camera(video, onFrame, status, handLimit = () => 1) {
           await tracker.send({ image: video });
         } finally {
           sending = false;
-          if (stop) tracker.close();
+          if (stop) closeTracker();
         }
       }
       if (!stop) raf = requestAnimationFrame(tick);
@@ -100,11 +114,19 @@ export function camera(video, onFrame, status, handLimit = () => 1) {
       minTrackingConfidence: 0.6,
     });
     tracker.onResults((r) => {
-      if (!stop)
-        onFrame(
-          r.multiHandLandmarks ?? [],
-          video.videoWidth / video.videoHeight,
-        );
+      if (
+        stop ||
+        limit !== handLimit() ||
+        !video.videoWidth ||
+        !video.videoHeight
+      )
+        return;
+      const hands = (r.multiHandLandmarks ?? []).filter(
+        (hand) =>
+          hand.length === 21 &&
+          hand.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y)),
+      );
+      onFrame(hands, video.videoWidth / video.videoHeight);
     });
     tick();
   }

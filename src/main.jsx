@@ -91,9 +91,22 @@ function Illustration({ fx }) {
 
 function Landing({ open }) {
   const [guide, setGuide] = useState(false);
+  React.useEffect(() => {
+    if (!guide) return;
+    const previous = document.activeElement;
+    document.querySelector(".shade .close")?.focus();
+    const close = (e) => {
+      if (e.key === "Escape") setGuide(false);
+    };
+    window.addEventListener("keydown", close);
+    return () => {
+      window.removeEventListener("keydown", close);
+      previous?.focus({ preventScroll: true });
+    };
+  }, [guide]);
   return (
     <>
-      <header>
+      <header inert={guide}>
         <nav className="wrap">
           <a className="logo" href="#">
             <img src="/mark.svg" alt="" />
@@ -109,7 +122,7 @@ function Landing({ open }) {
           </button>
         </nav>
       </header>
-      <main>
+      <main inert={guide}>
         <section className="hero">
           <div className="wrap">
             <img
@@ -174,7 +187,7 @@ function Landing({ open }) {
           </div>
         </section>
       </main>
-      <footer className="wrap">
+      <footer className="wrap" inert={guide}>
         <span>
           <ShieldCheck size={19} /> Camera frames stay on your device
         </span>
@@ -187,6 +200,7 @@ function Landing({ open }) {
           <section
             className="panel"
             role="dialog"
+            aria-modal="true"
             aria-label="How it works"
             onClick={(e) => e.stopPropagation()}
           >
