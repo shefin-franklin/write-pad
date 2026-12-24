@@ -36,6 +36,7 @@ import {
   bounds,
   move,
   render,
+  drawSegment,
   download,
 } from "./board";
 import { fresh, library } from "./storage";
@@ -43,6 +44,7 @@ import Gallery from "./Gallery";
 import { camera, pose } from "./camera";
 import { effects, project } from "./effects";
 import { trackEffects, pointerPosition, holdStroke } from "./tracking";
+import { smoothing, startInk, sampleInk, releaseDelay, canResume } from "./ink";
 import "./studio.css";
 
 const tools = {
@@ -61,6 +63,15 @@ const tips = {
 const sizes = [3, 7, 14, 26];
 export default function Studio({ initial, exit }) {
   const [tint, setTint] = useState(0);
+  const [level, setLevel] = useState(() => {
+    try {
+      const saved = localStorage.getItem("writepad-smoothing");
+      if (Object.hasOwn(smoothing, saved)) return saved;
+    } catch {
+      /* Drawing also works when browser storage is disabled. */
+    }
+    return "Balanced";
+  });
   const [fx, setFx] = useState(initial === "fx"),
     [dialog, setDialog] = useState(initial === "boards" ? "boards" : "");
   const [store] = useState(library);
@@ -83,6 +94,10 @@ export default function Studio({ initial, exit }) {
     histories = useRef(new Map());
   const board = boards[0],
     strokes = board.strokes;
+  // Camera callbacks may finish multiple letters before React paints.
+  // Keep the undo base and the next append in sync across batched updates.
+  const latestStrokes = useRef(strokes);
+  latestStrokes.current = strokes;
   const historiesById = histories.current;
   if (!historiesById.has(board.id)) {
     if (historiesById.size >= 10)
@@ -91,7 +106,8 @@ export default function Studio({ initial, exit }) {
   }
   const { undo, redo } = historiesById.get(board.id);
   const modal = (name) => {
-    if (action.current) cancel();
+    if (action.current?.stroke) end();
+    else if (action.current) cancel();
     setDialog(name);
   };
   useEffect(() => {
@@ -114,14 +130,16 @@ export default function Studio({ initial, exit }) {
     }
   }, [message]);
   useEffect(() => {
-    render(canvas.current, strokes, selected);
+    const pending = action.current?.stroke;
+    render(canvas.current, pending ? [...strokes, pending] : strokes, selected);
   }, [strokes, selected, fx]);
   function replace(next) {
+    latestStrokes.current = next;
     setBoards([{ ...board, strokes: next }, ...boards.slice(1)]);
   }
   function commit(next, selection = []) {
-    if (next !== strokes) {
-      undo.push(strokes);
+    if (next !== latestStrokes.current) {
+      undo.push(latestStrokes.current);
       if (undo.length > 60) undo.shift();
       redo.length = 0;
       replace(next);
@@ -130,7 +148,7 @@ export default function Studio({ initial, exit }) {
   }
   function travel(from, to) {
     if (!from.length) return;
-    to.push(strokes);
+    to.push(latestStrokes.current);
     replace(from.pop());
     select([]);
   }
@@ -174,7 +192,7 @@ export default function Studio({ initial, exit }) {
     });
     commit(next, changed);
   }
-  function begin(p, owner = "air") {
+  function begin(p, owner = "air", now) {
     if (fx || dialog || action.current) return;
     p = constrain(p);
     const [x, y] = p;
@@ -188,19 +206,31 @@ export default function Studio({ initial, exit }) {
       y <= t + h;
     action.current = {
       start: p,
+      ink: owner === "air" && tool === "Pen" ? startInk(p, now, level) : null,
       owner,
       last: p,
       path: [p],
       kind: moving ? "Move" : tool,
       next: strokes,
     };
-    drag(p);
+    if (!action.current.ink) drag(p);
   }
   function drag(p) {
     const a = action.current;
     if (!a) return;
     if (a.kind !== "Move") p = constrain(p);
     const [x, y] = p;
+    if (a.kind === "Pen") {
+      // Only paint the new segment during writing. Redraw the full board
+      // once on commit so larger drawings don't slow down pen tracking.
+      const last = a.path.at(-1);
+      const moved = Math.hypot(last[0] - x, last[1] - y) > (a.ink ? 1.7 : 1);
+      if (!moved && a.stroke) return;
+      if (moved) a.path.push(p);
+      a.stroke ??= { color, size, points: a.path };
+      drawSegment(canvas.current, a.stroke, last, moved ? p : last);
+      return;
+    }
     if (a.kind === "Move") {
       a.selection = move(selected, x - a.start[0], y - a.start[1]);
       const moved = new Map(selected.map((s, i) => [s, a.selection[i]]));
@@ -218,7 +248,7 @@ export default function Studio({ initial, exit }) {
       if (Math.hypot(last[0] - x, last[1] - y) > 1) a.path.push(p);
       if (a.kind === "Lasso")
         return render(canvas.current, strokes, [], a.path);
-      const points = a.kind === "Pen" ? a.path : shape(a.kind, a.start, p);
+      const points = shape(a.kind, a.start, p);
       a.next = [...strokes, { color, size, points }];
     }
     render(canvas.current, a.next, a.selection);
@@ -227,6 +257,12 @@ export default function Studio({ initial, exit }) {
     const a = action.current;
     if (!a) return;
     action.current = null;
+    clearTimeout(a.releaseTimer);
+    if (a.owner === "air") air.current.down = false;
+    if (a.kind === "Pen") {
+      if (a.stroke) commit([...latestStrokes.current, a.stroke]);
+      return;
+    }
     if (a.kind === "Lasso") {
       select(lassoSelection(strokes, a.path));
     } else if (
@@ -237,6 +273,7 @@ export default function Studio({ initial, exit }) {
     } else commit(a.next, a.selection);
   }
   function cancel() {
+    clearTimeout(action.current?.releaseTimer);
     action.current = null;
     air.current.down = false;
     render(canvas.current, strokes, selected);
@@ -361,6 +398,10 @@ export default function Studio({ initial, exit }) {
       dot.hidden = true;
       return;
     }
+    if (state.missingSince != null && state.down && !holdStroke(state, now)) {
+      end();
+      state.pressed = true;
+    }
     state.missingSince = null;
     state.seen = now;
     const gesture = pose(hand, aspect, state.gesture);
@@ -384,7 +425,19 @@ export default function Studio({ initial, exit }) {
     } else {
       state.grip = null;
     }
-    Object.assign(state, pointerPosition(state, x, y, w, h));
+    const writing =
+      !fx &&
+      !dialog &&
+      tool === "Pen" &&
+      gesture === "Pinch" &&
+      (state.down || document.elementFromPoint(x, y) === canvas.current);
+    if (writing) {
+      // The contact point between the fingers is less sensitive to a single
+      // fingertip moving as the pinch closes. Don't blend in prior hover motion.
+      x += (hand[8].x - hand[4].x) * 1.35 * w * 0.35;
+      y += (hand[4].y - hand[8].y) * 1.35 * h * 0.35;
+    }
+    Object.assign(state, pointerPosition(writing ? {} : state, x, y, w, h));
     const target = document.elementFromPoint(state.x, state.y);
     const aiming =
       gesture === "Point" || gesture === "Pinch" || gesture === "Aim";
@@ -401,7 +454,41 @@ export default function Studio({ initial, exit }) {
       (gesture === "Fist" && tool === "Lasso" && selected.length > 0);
     const p = fx ? null : coords(state.x, state.y);
     let progress = 0;
-    if (state.down) {
+    const active = action.current;
+    if (active?.ink && pressed && active.ink.lifted !== null) {
+      clearTimeout(active.releaseTimer);
+      if (!canResume(active.ink, p, now)) {
+        end();
+        state.pressed = false;
+      } else active.ink.lifted = null;
+    }
+    if (state.down && active?.ink) {
+      const ink = active.ink;
+      if (!pressed) {
+        // Never draw from an open hand. Pause in place for a single
+        // uncertain frame, then lift even if camera updates stop.
+        if (ink.lifted !== null || !ink.confirmed) end();
+        else {
+          ink.lifted = now;
+          active.releaseTimer = setTimeout(() => {
+            if (action.current === active) end();
+          }, releaseDelay);
+        }
+      } else {
+        const result = sampleInk(ink, p, now);
+        if (result === "end") end();
+        if (result === "draw") drag(ink.point);
+        const rect = canvas.current.getBoundingClientRect();
+        const [penX, penY] = constrain(ink.point);
+        state.x = rect.left + (penX * rect.width) / W;
+        state.y = rect.top + (penY * rect.height) / H;
+        if (
+          result === "draw" &&
+          (penX !== ink.point[0] || penY !== ink.point[1])
+        )
+          end();
+      }
+    } else if (state.down) {
       if (pressed && p) drag(p);
       else {
         end();
@@ -433,7 +520,7 @@ export default function Studio({ initial, exit }) {
         !state.blocked &&
         target === canvas.current
       ) {
-        begin(p);
+        begin(p, "air", now);
         state.down = action.current?.owner === "air";
       }
     }
@@ -448,6 +535,8 @@ export default function Studio({ initial, exit }) {
       progress * 360 +
       "deg";
     dot.classList.toggle("pressed", !!pressed);
+    dot.classList.toggle("inking", Boolean(action.current?.ink));
+    dot.style.setProperty("--pen-color", color);
   };
   useEffect(() => {
     if (!cam) return;
@@ -473,6 +562,7 @@ export default function Studio({ initial, exit }) {
     );
     return () => {
       clearTimeout(timeout);
+      clearTimeout(action.current?.releaseTimer);
       air.current.btn?.classList.remove("aimed");
       stop();
       air.current = {};
@@ -739,6 +829,32 @@ export default function Studio({ initial, exit }) {
                     </button>
                   ))}
                 </div>
+                {!selected.length && (
+                  <fieldset className="steadiness">
+                    <legend>Air pen smoothing</legend>
+                    <div>
+                      {Object.keys(smoothing).map((value) => (
+                        <button
+                          key={value}
+                          aria-pressed={level === value}
+                          onClick={() => {
+                            setLevel(value);
+                            try {
+                              localStorage.setItem("writepad-smoothing", value);
+                            } catch {
+                              notify("Smoothing changed for this session.");
+                            }
+                          }}
+                        >
+                          {value}
+                        </button>
+                      ))}
+                    </div>
+                    <p>
+                      Light follows quick strokes. Strong steadies shaky lines.
+                    </p>
+                  </fieldset>
+                )}
                 <button className="pill black" onClick={() => modal("")}>
                   Done
                 </button>

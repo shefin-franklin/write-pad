@@ -547,3 +547,69 @@ video {
     white-space: nowrap;
   }
 }
+.steadiness {
+  padding: 0;
+  margin: 0 0 20px;
+  border: 0;
+  min-width: 0;
+}
+.steadiness legend {
+  font-weight: 650;
+  padding: 0;
+}
+.steadiness div {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 12px;
+  background: #eae8e2;
+  margin: 8px 0;
+}
+.steadiness button {
+  padding: 11px 2px;
+  border-radius: 10px;
+  font-size: 14px;
+  flex: 1;
+}
+.steadiness button[aria-pressed="true"] {
+  background: var(--ink);
+  color: white;
+}
+.steadiness p {
+  font-size: 13px;
+}
+@media (max-height: 500px) {
+  .steadiness {
+    margin-bottom: 6px;
+  }
+  .steadiness div {
+    margin: 3px 0;
+  }
+  .steadiness button {
+    padding: 6px;
+  }
+  .steadiness p {
+    display: none;
+  }
+}
+/* Keep the pen tip and the previous letter visible beneath the air cursor. */
+.cursor.inking {
+  width: 19px;
+  height: 19px;
+  background: transparent;
+  border-color: var(--pen-color);
+  box-shadow: 0 0 0 1px white;
+}
+.cursor.inking:after {
+  inset: 6px;
+  background: var(--pen-color);
+}
+@media (max-width: 390px) {
+  .studio .panel .swatch {
+    width: 35px;
+    height: 35px;
+  }
+  .studio .panel .shelf:has(.swatch) {
+    gap: 6px;
+  }
+}

@@ -138,6 +138,17 @@ export function duplicateSelection(strokes) {
   return copy === strokes ? structuredClone(strokes) : copy;
 }
 
+export function drawSegment(canvas, { color, size }, from, to) {
+  const c = canvas.getContext("2d");
+  c.lineCap = "round";
+  c.lineWidth = size;
+  c.strokeStyle = color;
+  c.beginPath();
+  c.moveTo(...from);
+  c.lineTo(to[0] + (from === to ? 0.01 : 0), to[1]);
+  c.stroke();
+}
+
 export function render(canvas, strokes, selected = [], lasso = []) {
   const c = canvas.getContext("2d");
   c.clearRect(0, 0, W, H);
