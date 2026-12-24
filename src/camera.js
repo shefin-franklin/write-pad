@@ -1,18 +1,32 @@
-let script;
-function load() {
-  if (window.Hands) return Promise.resolve();
-  if (!script)
-    script = new Promise((resolve, reject) => {
-      const tag = document.createElement("script");
-      tag.src = "/hands/hands.js";
-      tag.onload = resolve;
-      tag.onerror = () => {
-        script = null;
-        reject(Error("Tracker unavailable"));
-      };
-      document.head.append(tag);
-    });
-  return script;
+const scripts = new Map();
+function load(name) {
+  if (window[name]) return Promise.resolve();
+  if (!scripts.has(name)) {
+    const path = name.toLowerCase();
+    scripts.set(
+      name,
+      new Promise((resolve, reject) => {
+        const tag = document.createElement("script");
+        tag.src = `/${path}/${path}.js`;
+        tag.onload = resolve;
+        tag.onerror = () => {
+          scripts.delete(name);
+          reject(Error("Tracker unavailable"));
+        };
+        document.head.append(tag);
+      }),
+    );
+  }
+  return scripts.get(name);
+}
+
+// The two MediaPipe packages use the same global WebAssembly factory names.
+// Serialize initialization, including across rapid camera restarts.
+let loading = Promise.resolve();
+function initialize(tracker) {
+  const ready = loading.then(() => tracker.initialize?.());
+  loading = ready.catch(() => {});
+  return ready;
 }
 
 export function pose(points, aspect, previous) {
@@ -103,7 +117,7 @@ export function camera(video, onFrame, status, handLimit = () => 1) {
     if (stop) return cleanup();
     stream.getVideoTracks()[0].onended = () => fail(Error());
     video.srcObject = stream;
-    await Promise.all([video.play(), load()]);
+    await Promise.all([video.play(), load("Hands")]);
     if (stop) return;
     tracker = new window.Hands({ locateFile: (file) => "/hands/" + file });
     limit = handLimit();
@@ -128,8 +142,87 @@ export function camera(video, onFrame, status, handLimit = () => 1) {
       );
       onFrame(hands, video.videoWidth / video.videoHeight);
     });
-    tick();
+    sending = true;
+    try {
+      await initialize(tracker);
+    } finally {
+      sending = false;
+      if (stop) closeTracker();
+    }
+    if (!stop) tick();
   }
   start().catch(fail);
   return cleanup;
+}
+
+// The video is owned by camera(). Turning off armor must leave Hands running.
+export function bodyTracker(video, onBody, onFailure) {
+  let tracker,
+    frame,
+    busy = false,
+    stopped = false,
+    previous = -1,
+    last = 0;
+  function close() {
+    const current = tracker;
+    tracker = null;
+    current?.close();
+  }
+  function stop() {
+    stopped = true;
+    cancelAnimationFrame(frame);
+    if (!busy) close();
+  }
+  function fail() {
+    if (stopped) return;
+    stop();
+    onFailure();
+  }
+  async function tick(now) {
+    if (stopped) return;
+    if (
+      video.readyState >= 2 &&
+      previous !== video.currentTime &&
+      now - last >= 65
+    ) {
+      previous = video.currentTime;
+      last = now;
+      busy = true;
+      try {
+        await tracker.send({ image: video });
+      } catch {
+        fail();
+      } finally {
+        busy = false;
+        if (stopped) close();
+      }
+    }
+    if (!stopped) frame = requestAnimationFrame(tick);
+  }
+  async function start() {
+    await load("Pose");
+    if (stopped) return;
+    tracker = new window.Pose({ locateFile: (file) => "/pose/" + file });
+    tracker.setOptions({
+      modelComplexity: 0,
+      smoothLandmarks: true,
+      enableSegmentation: false,
+      minDetectionConfidence: 0.55,
+      minTrackingConfidence: 0.55,
+    });
+    tracker.onResults(({ poseLandmarks }) => {
+      if (!stopped && video.videoWidth && video.videoHeight)
+        onBody(poseLandmarks, video.videoWidth / video.videoHeight);
+    });
+    busy = true;
+    try {
+      await initialize(tracker);
+    } finally {
+      busy = false;
+      if (stopped) close();
+    }
+    if (!stopped) frame = requestAnimationFrame(tick);
+  }
+  start().catch(fail);
+  return stop;
 }

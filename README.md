@@ -8,7 +8,7 @@ Follow the [deployment guide](DEPLOYMENT.md) for Vercel, Render and MongoDB Atla
 
 ## Run locally
 
-Use Node 24 and npm. From the repository root, run `npm ci`, copy `.env.example` to `.env`, then run `npm run dev`. Open localhost on port 3000. Vite forwards /api requests to the API port (4000 by default). Installation copies the MediaPipe Hands assets into the ignored public/hands directory. Camera frames are processed locally with WebGL. The browser needs HTTPS or localhost and camera permission.
+Use Node 24 and npm. From the repository root, run `npm ci`, copy `.env.example` to `.env`, then run `npm run dev`. Open localhost on port 3000. Vite forwards /api requests to the API port (4000 by default). Installation copies MediaPipe Hands and Pose assets into the ignored `public/hands` and `public/pose` directories. Camera frames are processed locally with WebGL. The browser needs HTTPS or localhost and camera permission.
 
 For the full stack, start MongoDB before launching the app. On the first run with Docker available, use
 
@@ -26,13 +26,16 @@ On later runs use `docker start writepad-db`. The loopback database is for devel
 
 ## Use the studio
 
-Choose Air Canvas or Power FX and press **Enable camera**. Keep your hands visible in good light. Point to aim. Hover over a button for one second or pinch to activate it. After selecting a tool, release before beginning a new gesture.
+Choose Air Canvas, Power FX or Iron Suit and press **Enable camera**. Keep your hands visible in good light. Point to aim. Hover over a button for one second or pinch to activate it. After selecting a tool, release before beginning a new gesture.
 
 - **Pen and shapes** — pinch index finger to thumb, move, then release. Keep other fingers open for clearer pinch recognition. Palette sets ink color and stroke width. With strokes selected, it also restyles them.
 - **Air pen smoothing** — choose Pen → Palette and select Light for quick, fine lettering, Balanced for everyday writing (default), or Strong for steadier lines. WritePad remembers this setting in your browser. Hold a pinch briefly for a dot. Release between letters and pinch again after moving outside the board. Mouse, touch and shape tools use their own input handling.
 - **Lasso** — pinch and circle strokes, then release. You can also tap a stroke. The lasso includes strokes that cross its outline. Pinch or close a fist inside the selection to drag it. Copy makes an offset duplicate you can move. Delete removes the selection.
 - **Eraser** removes whole strokes. Undo and redo also support Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z. PNG exports the drawing on white at 1600 × 900.
 - **Power FX** — show both hands to create an energy ball between your palms. Spread them to expand it, bring them closer to shrink it, and move them together to steer. Lower one hand to return to single-hand effects. Open your palm and aim your fingers for a light beam, make a fist for an electric orb, or extend just your index finger for lightning. Point with one hand to use the toolbar. Color cycles through four effect palettes. Return to Canvas to resume drawing.
+- **Iron Suit** — choose **Suit up** on the home page or toggle **Suit** in Power FX. Face the camera with both shoulders in view for the helmet, glowing chest core and arm plates. Step back to show your legs for full armor. All Power FX gestures still work. **Color** changes the armor and effects together.
+
+The lightweight body tracker loads only while using Iron Suit with the camera on. It processes the same video locally. If tracking slows down, toggle **Suit** off to keep using hand effects. If the armor disappears, bring both shoulders back into view.
 
 Mouse and touch can operate the whiteboard without a camera. Boards autosave in this browser. With MongoDB enabled, use Boards → Back up to save a snapshot and Boards → Cloud to restore a backup as a new local copy. The gallery shows four boards per page, with the latest backups first. The API accepts up to 2 MB per save. A randomly generated browser key authorizes the guest's backups. The server stores its hash. Anyone with the key can access the backups. Clearing site data removes local boards and the key, so export important work first. There is no account recovery or automatic cross-device sync.
 

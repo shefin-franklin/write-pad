@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Camera,
   CameraOff,
+  Shield,
   PenLine,
   Lasso,
   Eraser,
@@ -41,6 +42,7 @@ import {
 } from "./board";
 import { fresh, library } from "./storage";
 import Gallery from "./Gallery";
+import { ArmorLayer, SuitPreview } from "./Armor";
 import { camera, pose } from "./camera";
 import { effects, project } from "./effects";
 import { trackEffects, pointerPosition, holdStroke } from "./tracking";
@@ -72,7 +74,9 @@ export default function Studio({ initial, exit }) {
     }
     return "Balanced";
   });
-  const [fx, setFx] = useState(initial === "fx"),
+  const [suit, setSuit] = useState(initial === "suit");
+  const [ready, setReady] = useState(false);
+  const [fx, setFx] = useState(initial === "fx" || initial === "suit"),
     [dialog, setDialog] = useState(initial === "boards" ? "boards" : "");
   const [store] = useState(library);
   const [boards, setBoards] = useState(store.boards),
@@ -541,10 +545,15 @@ export default function Studio({ initial, exit }) {
   useEffect(() => {
     if (!cam) return;
     setTracking("Starting…");
-    let timeout;
+    let timeout,
+      first = true;
     const stop = camera(
       video.current,
       (h, a) => {
+        if (first) {
+          first = false;
+          setReady(true);
+        }
         frame.current(h, a);
         // Keep the watchdog armed even if the last result was a missed frame.
         if (h.length) {
@@ -565,6 +574,7 @@ export default function Studio({ initial, exit }) {
       clearTimeout(action.current?.releaseTimer);
       air.current.btn?.classList.remove("aimed");
       stop();
+      setReady(false);
       air.current = {};
     };
   }, [cam]);
@@ -586,9 +596,11 @@ export default function Studio({ initial, exit }) {
       </button>
     );
   }
+  const title = fx ? (suit ? "Iron Suit" : "Power FX") : board.name;
   return (
     <div className={"studio " + (fx ? "fx" : "")}>
       <video ref={video} muted playsInline hidden={!cam || (!fx && !preview)} />
+      {fx && cam && suit && ready && <ArmorLayer video={video} tint={tint} />}
       <canvas
         className="energy"
         style={{ filter: tint ? "hue-rotate(" + tint + "deg)" : "none" }}
@@ -597,13 +609,23 @@ export default function Studio({ initial, exit }) {
       />
       <div className="studioTop" inert={!!dialog}>
         {button("Home", ArrowLeft, () => (saveError ? modal("leave") : exit()))}
-        <strong title={fx ? "Power FX" : board.name}>
-          {fx ? "Power FX" : board.name}
-        </strong>
+        <strong title={title}>{title}</strong>
         {!fx && (
           <span className="save">{saveError || "Autosaved locally"}</span>
         )}
         <div className="spacer" />
+        {fx && (
+          <button
+            className={"tool " + (suit ? "active" : "")}
+            aria-pressed={suit}
+            aria-label="Suit"
+            title="Toggle Iron Suit"
+            onClick={() => setSuit(!suit)}
+          >
+            <Shield size={21} />
+            <small>Suit</small>
+          </button>
+        )}
         {fx &&
           button("Color", Palette, () => {
             setTint((tint + 90) % 360);
@@ -702,12 +724,22 @@ export default function Studio({ initial, exit }) {
       </div>
       {fx && !cam && (
         <div className="idle">
-          <Zap size={68} />
-          <h2>Power FX</h2>
-          <p>
-            Enable your camera, then hold both hands apart to form an energy
-            ball.
-          </p>
+          {suit ? (
+            <>
+              <SuitPreview />
+              <h2>Iron Suit</h2>
+              <p>Enable your camera and face it with both shoulders in view.</p>
+            </>
+          ) : (
+            <>
+              <Zap size={68} />
+              <h2>Power FX</h2>
+              <p>
+                Enable your camera, then hold both hands apart to form an energy
+                ball.
+              </p>
+            </>
+          )}
         </div>
       )}
       <div className="hint">

@@ -4,3 +4,4 @@ public/hands/
 .env*
 !.env.example
 .vercel/
+public/pose/

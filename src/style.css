@@ -400,3 +400,29 @@ footer {
     width: calc(50vw - 34px);
   }
 }
+.card.iron {
+  grid-column: 1/-1;
+  background:
+    repeating-linear-gradient(118deg, transparent 0 12px, #007e8614 12px 14px)
+      right / 42% 100% no-repeat,
+    #cdf3ec;
+}
+.iron .suitPreview {
+  position: absolute;
+  width: 45%;
+  height: 98%;
+  bottom: 0;
+  right: 1%;
+  transition: transform 0.3s;
+}
+.iron:hover .suitPreview {
+  transform: scale(1.05);
+  transform-origin: center bottom;
+}
+@media (max-width: 760px) {
+  .iron .suitPreview {
+    width: 46%;
+    right: 0;
+    height: min(98%, 53vw);
+  }
+}

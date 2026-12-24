@@ -10,6 +10,7 @@ import {
   Hand,
   ScanLine,
   ShieldCheck,
+  Shield,
   PencilLine,
   Zap,
   FolderOpen,
@@ -18,6 +19,7 @@ import "@fontsource-variable/dm-sans/index.css";
 import "@fontsource-variable/space-grotesk/index.css";
 import "./style.css";
 import Studio from "./Studio";
+import { SuitPreview } from "./Armor";
 
 function Illustration({ fx }) {
   return (
@@ -184,6 +186,20 @@ function Landing({ open }) {
                 </span>
               </button>
             ))}
+            <button className="card iron" onClick={() => open("suit")}>
+              <SuitPreview />
+              <div className="eyebrow">
+                <Shield />
+                Mode 03
+              </div>
+              <h3>Iron Suit</h3>
+              <p>
+                Suit up in motion-tracked armor and fire beams from your palms.
+              </p>
+              <span className="enter">
+                Suit up <ArrowUpRight size={18} />
+              </span>
+            </button>
           </div>
         </section>
       </main>
@@ -232,6 +248,11 @@ function Landing({ open }) {
                 ScanLine,
                 "Try Power FX",
                 "Hold both hands up and spread them to grow an energy ball. With one hand, open your palm for a beam, make a fist for an orb, or point for lightning.",
+              ],
+              [
+                Shield,
+                "Suit up",
+                "Choose Iron Suit or toggle Suit inside Power FX. Face the camera with both shoulders visible. Step back to bring the leg armor into view.",
               ],
             ].map(([Icon, title, body]) => (
               <div className="step" key={title}>

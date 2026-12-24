@@ -4,7 +4,7 @@ Use the same [GitHub repository](https://github.com/shefin-franklin/write-pad) a
 
 | What you want | Steps |
 | --- | --- |
-| Air Canvas, Power FX, PNG export and browser autosave | [Deploy Vercel](#1-deploy-the-frontend-on-vercel). You can stop there. |
+| Air Canvas, Power FX, Iron Suit, PNG export and browser autosave | [Deploy Vercel](#1-deploy-the-frontend-on-vercel). You can stop there. |
 | All features including private guest backups | Complete steps 1–5. The browser calls Express on Render, and Express connects to MongoDB Atlas. |
 
 The easiest order is **Vercel → Render → Atlas → Vercel**. This gives you the real frontend domain before you set up cross-origin requests, and the Render outbound addresses before you configure Atlas. Review each provider's plan and costs before creating resources.
@@ -27,7 +27,7 @@ Vite embeds `VITE_*` values in the downloadable JavaScript. Keep database creden
 
 1. In [Vercel](https://vercel.com/new), import `shefin-franklin/write-pad`. Grant the GitHub integration access to this repository if prompted.
 2. Keep the root at the repository root, select **Vite**, and use **Node.js 24.x**. Confirm the production branch is `main`.
-3. Use the settings from [vercel.json](vercel.json). The install command is `npm ci --include=dev`, the build command is `npm run build`, and the output directory is `dist`. Keep npm lifecycle scripts enabled. The postinstall script copies the MediaPipe model and WebAssembly files into `public/hands` before Vite builds.
+3. Use the settings from [vercel.json](vercel.json). The install command is `npm ci --include=dev`, the build command is `npm run build`, and the output directory is `dist`. Keep npm lifecycle scripts enabled. The postinstall script copies the MediaPipe model and WebAssembly files into `public/hands` and `public/pose` before Vite builds.
 4. Leave `VITE_API_URL` unset for this first deployment. Click **Deploy**. Copy the stable production origin from the project's Domains page. A per-commit preview address changes with each deployment.
 5. Open the HTTPS site directly. Start drawing, make a stroke, reload, and reopen Air Canvas. The stroke should still be present in that browser.
 
@@ -83,16 +83,19 @@ API=https://your-api.onrender.com
 curl -fsS "$API/api/health"
 curl -fsSI "$WEB/hands/hand_landmark_full.tflite"
 curl -fsSI "$WEB/hands/hands_solution_simd_wasm_bin.wasm"
+curl -fsSI "$WEB/pose/pose_landmark_lite.tflite"
+curl -fsSI "$WEB/pose/pose_solution_simd_wasm_bin.wasm"
 curl -i -X OPTIONS "$API/api/boards" \
   -H "Origin: $WEB" \
   -H "Access-Control-Request-Method: PUT" \
   -H "Access-Control-Request-Headers: authorization,content-type"
 ```
 
-Both static files should return HTTP 200. The preflight should return 204, with `Access-Control-Allow-Origin` matching `$WEB` exactly, PUT in the allowed methods and both requested headers allowed.
+All four static files should return HTTP 200. The preflight should return 204, with `Access-Control-Allow-Origin` matching `$WEB` exactly, PUT in the allowed methods and both requested headers allowed.
 
 - [ ] Draw with a mouse or touch, export a PNG, refresh and verify local autosave.
-- [ ] On HTTPS, allow the camera. Point at a tool for one second, pinch to draw, release, then lasso and move a stroke. In Power FX, try an open palm, a fist and a pointing finger. Raise both hands and check that the energy ball follows the midpoint and grows as you spread your hands. Stop the camera.
+- [ ] On HTTPS, allow the camera. Point at a tool for one second, pinch to draw, release, then lasso and move a stroke. In Power FX, try an open palm, a fist and a pointing finger. Raise both hands and check that the energy ball follows the midpoint and grows as you spread your hands.
+- [ ] Toggle **Suit** in Power FX. Face the camera with both shoulders visible. Check the helmet and chest core follow your movements. Open a palm to fire a beam. Turn off the suit and verify that the beam still works. Stop the camera.
 - [ ] Select **Boards → Back up**, create a new board, then select **Boards → Cloud** and open the saved snapshot. Confirm it opens as a local copy.
 - [ ] Open the same site in a fresh browser profile. The first guest's backups should be absent. In the original browser, delete only the test backup and confirm its local copy still opens.
 
@@ -135,7 +138,7 @@ Use a dedicated test database. Each database test creates and drops a temporary 
 | CORS error or browser preflight failure | Compare the browser's `location.origin` with Render's `CLIENT_ORIGIN`. Check the scheme, subdomain and trailing slash. Redeploy Render after editing it. |
 | Render exits during database startup | Check the database user's permissions, URI encoding, cluster status, database name and Render outbound IP ranges. Use the Atlas driver URI. |
 | Cloud buttons missing | Check `/api/health` directly. A sleeping service may need time to start. Reload the app once the API returns `cloud:true`. |
-| Camera unavailable or model fails to load | Use the top-level HTTPS site or localhost, grant camera access, close other camera apps and enable WebGL. Check the two model asset requests above. Rebuild with npm postinstall enabled if files are missing. |
+| Camera unavailable or model fails to load | Use the top-level HTTPS site or localhost, grant camera access, close other camera apps and enable WebGL. Check the model and WebAssembly requests above. Rebuild with npm postinstall enabled if files are missing. |
 | A backup returns 413 or 429 | The JSON request limit is 2 MB. Split large drawings across boards. The API allows 45 board requests per IP per minute, so wait before retrying a rate-limited request. |
 | Local API proxy fails | Check that `PORT` is free and different from 3000. Restart both processes with `npm run dev` and check for shell overrides. |
 
