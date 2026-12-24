@@ -192,9 +192,9 @@ function Landing({ open }) {
                 <Shield />
                 Mode 03
               </div>
-              <h3>Iron Suit</h3>
+              <h3>Iron Man</h3>
               <p>
-                Suit up in motion-tracked armor and fire beams from your palms.
+                Wear red-and-gold 3D armor, lift the visor, and fire palm beams.
               </p>
               <span className="enter">
                 Suit up <ArrowUpRight size={18} />
@@ -252,7 +252,7 @@ function Landing({ open }) {
               [
                 Shield,
                 "Suit up",
-                "Choose Iron Suit or toggle Suit inside Power FX. Face the camera with both shoulders visible. Step back to bring the leg armor into view.",
+                "Choose Iron Man or toggle Suit inside Power FX. Face the camera with both shoulders visible. Step back for leg armor. Point at Visor for a second to open or close the faceplate.",
               ],
             ].map(([Icon, title, body]) => (
               <div className="step" key={title}>

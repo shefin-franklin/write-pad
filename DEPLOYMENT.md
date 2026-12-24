@@ -4,7 +4,7 @@ Use the same [GitHub repository](https://github.com/shefin-franklin/write-pad) a
 
 | What you want | Steps |
 | --- | --- |
-| Air Canvas, Power FX, Iron Suit, PNG export and browser autosave | [Deploy Vercel](#1-deploy-the-frontend-on-vercel). You can stop there. |
+| Air Canvas, Power FX, Iron Man, PNG export and browser autosave | [Deploy Vercel](#1-deploy-the-frontend-on-vercel). You can stop there. |
 | All features including private guest backups | Complete steps 1–5. The browser calls Express on Render, and Express connects to MongoDB Atlas. |
 
 The easiest order is **Vercel → Render → Atlas → Vercel**. This gives you the real frontend domain before you set up cross-origin requests, and the Render outbound addresses before you configure Atlas. Review each provider's plan and costs before creating resources.
@@ -95,7 +95,7 @@ All four static files should return HTTP 200. The preflight should return 204, w
 
 - [ ] Draw with a mouse or touch, export a PNG, refresh and verify local autosave.
 - [ ] On HTTPS, allow the camera. Point at a tool for one second, pinch to draw, release, then lasso and move a stroke. In Power FX, try an open palm, a fist and a pointing finger. Raise both hands and check that the energy ball follows the midpoint and grows as you spread your hands.
-- [ ] Toggle **Suit** in Power FX. Face the camera with both shoulders visible. Check the helmet and chest core follow your movements. Open a palm to fire a beam. Turn off the suit and verify that the beam still works. Stop the camera.
+- [ ] In a WebGL 2 browser, toggle **Suit** in Power FX. Face the camera with both shoulders visible. Check the helmet and chest core follow your movements. Point at **Visor** for one second to lift the faceplate, then point away and back to close it. Open a palm to fire a beam. Turn off the suit and verify that the beam still works. Stop the camera.
 - [ ] Select **Boards → Back up**, create a new board, then select **Boards → Cloud** and open the saved snapshot. Confirm it opens as a local copy.
 - [ ] Open the same site in a fresh browser profile. The first guest's backups should be absent. In the original browser, delete only the test backup and confirm its local copy still opens.
 

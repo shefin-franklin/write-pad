@@ -1,30 +1,46 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Shield } from "lucide-react";
 import { bodyTracker } from "./camera.js";
-import { bodyFrame, drawArmor, previewFrame } from "./armorDrawing.js";
+import { bodyFrame } from "./armorDrawing.js";
+import { createRenderer } from "./armorRenderer.js";
 
-export function SuitPreview() {
-  const ref = useRef();
-  useEffect(() => {
-    const el = ref.current;
-    const ctx = el.getContext("2d");
-    const resize = new ResizeObserver(() => {
-      el.width = el.clientWidth * 2;
-      el.height = el.clientHeight * 2;
-      drawArmor(ctx, previewFrame(el.width, el.height), 0);
-    });
-    resize.observe(el);
-    return () => resize.disconnect();
-  }, []);
-  return <canvas aria-hidden="true" className="suitPreview" ref={ref} />;
+export function SuitPreview({ tint = 0 }) {
+  return (
+    <img
+      className="suitPreview"
+      alt=""
+      src="/iron-man.webp"
+      style={{ filter: tint ? "hue-rotate(" + tint + "deg)" : "none" }}
+    />
+  );
 }
 
-export function ArmorLayer({ video, tint }) {
+export function ArmorLayer({ video, tint, visorOpen }) {
   const [status, setStatus] = useState("Loading armor…");
   const ref = useRef();
+  const visor = useRef(visorOpen);
+  useEffect(() => {
+    visor.current = visorOpen;
+  }, [visorOpen]);
   useEffect(() => {
     const canvas = ref.current;
-    const c = canvas.getContext("2d");
+    let renderer;
+    try {
+      renderer = createRenderer(canvas);
+    } catch {
+      setStatus("3D suit needs WebGL 2 · Hand effects still available");
+      return;
+    }
+    const onLost = () => {
+      stop();
+      cancelAnimationFrame(raf);
+      setStatus("3D view interrupted · Toggle Suit to retry");
+    };
+    canvas.addEventListener("webglcontextlost", onLost);
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    let lift = Number(visor.current);
     let frame,
       updated,
       raf,
@@ -62,15 +78,15 @@ export function ArmorLayer({ video, tint }) {
     function paint(now) {
       raf = requestAnimationFrame(paint);
       if (now - lastPaint < 30) return;
+      const step = reduced ? 1 : Math.min(1, (now - lastPaint) / 430);
       lastPaint = now;
-      const w = canvas.clientWidth,
-        h = canvas.clientHeight;
+      lift += Math.max(-step, Math.min(step, Number(visor.current) - lift));
       if (frame && now - updated >= 500) {
         frame = null;
         waitForBody();
       }
       if (!frame) {
-        if (visible) c.clearRect(0, 0, canvas.width, canvas.height);
+        if (visible) renderer.clear();
         visible = false;
         return;
       }
@@ -80,31 +96,15 @@ export function ArmorLayer({ video, tint }) {
         started = now;
         setStatus("Suit active");
       }
-      if (canvas.width !== w) canvas.width = w;
-      if (canvas.height !== h) canvas.height = h;
-      c.clearRect(0, 0, w, h);
-      c.save();
-      // An energized scan travels up the body as the armor engages.
-      const progress = Math.min(1, (now - started) / 530);
-      const y = h * (1 - progress);
-      c.beginPath();
-      c.rect(0, y, w, h);
-      c.clip();
-      drawArmor(c, frame, now);
-      if (progress < 1) {
-        const glow = c.createLinearGradient(0, y, 0, y + 42);
-        glow.addColorStop(0, "#65fbff99");
-        glow.addColorStop(1, "#65fbff00");
-        c.fillStyle = glow;
-        c.fillRect(0, y, w, 42);
-      }
-      c.restore();
+      const progress = reduced ? 1 : Math.min(1, (now - started) / 920);
+      renderer.draw(frame, now, progress, lift * lift * (3 - 2 * lift));
     }
     raf = requestAnimationFrame(paint);
     return () => {
       stop();
       cancelAnimationFrame(raf);
-      c.clearRect(0, 0, canvas.width, canvas.height);
+      canvas.removeEventListener("webglcontextlost", onLost);
+      renderer.dispose();
     };
   }, [video]);
   return (
@@ -115,6 +115,15 @@ export function ArmorLayer({ video, tint }) {
         ref={ref}
         style={{ filter: tint ? "hue-rotate(" + tint + "deg)" : "none" }}
       />
+      {status === "Suit active" && (
+        <div aria-hidden="true" className="armorHud">
+          <span>{visorOpen ? "VISOR OPEN" : "VISOR LOCKED"}</span>
+          <i />
+          <i />
+          <i />
+          <i />
+        </div>
+      )}
       <span className="suitStatus" role="status">
         <Shield size={16} />
         {status}

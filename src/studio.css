@@ -653,3 +653,60 @@ video {
     margin-bottom: 6px;
   }
 }
+/* Keep the transparent WebGL layer composited under the full toolbar.
+   Opaque occlusion culling can clip its opposite edge in Chromium. */
+.fx .studioTop {
+  background: #faf9f4f7;
+}
+.armorHud {
+  position: fixed;
+  z-index: 1;
+  inset: 88px 18px 66px;
+  color: #93f9ff;
+  pointer-events: none;
+  filter: drop-shadow(0 0 4px #095a77);
+}
+.armorHud span {
+  position: absolute;
+  top: 4px;
+  right: 0;
+  font: 600 11px monospace;
+  letter-spacing: 0.12em;
+  padding: 6px 10px;
+  border-right: 3px solid;
+  background: #052235b5;
+}
+.armorHud i {
+  position: absolute;
+  width: clamp(24px, 5vw, 68px);
+  height: 22px;
+  border: solid currentColor;
+  border-width: 0 0 2px 2px;
+  opacity: 0.68;
+  bottom: 0;
+}
+.armorHud i:nth-of-type(even) {
+  right: 0;
+  transform: scaleX(-1);
+}
+.armorHud i:nth-of-type(n + 3) {
+  top: 48px;
+  scale: 1 -1;
+}
+@media (max-height: 500px) {
+  .armorHud {
+    inset: 48px 14px 52px;
+  }
+}
+@media (max-width: 400px) {
+  .armorHud span {
+    font-size: 9px;
+    letter-spacing: 0.04em;
+  }
+  .fx .studioTop {
+    gap: 1px;
+  }
+  .fx .studioTop .tool {
+    width: 10vw;
+  }
+}

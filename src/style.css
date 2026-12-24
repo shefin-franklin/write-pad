@@ -426,3 +426,7 @@ footer {
     height: min(98%, 53vw);
   }
 }
+.suitPreview {
+  object-fit: contain;
+  object-position: center bottom;
+}

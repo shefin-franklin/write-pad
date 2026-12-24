@@ -74,6 +74,7 @@ export default function Studio({ initial, exit }) {
     }
     return "Balanced";
   });
+  const [visorOpen, setVisorOpen] = useState(false);
   const [suit, setSuit] = useState(initial === "suit");
   const [ready, setReady] = useState(false);
   const [fx, setFx] = useState(initial === "fx" || initial === "suit"),
@@ -596,11 +597,13 @@ export default function Studio({ initial, exit }) {
       </button>
     );
   }
-  const title = fx ? (suit ? "Iron Suit" : "Power FX") : board.name;
+  const title = fx ? (suit ? "Iron Man" : "Power FX") : board.name;
   return (
     <div className={"studio " + (fx ? "fx" : "")}>
       <video ref={video} muted playsInline hidden={!cam || (!fx && !preview)} />
-      {fx && cam && suit && ready && <ArmorLayer video={video} tint={tint} />}
+      {fx && cam && suit && ready && (
+        <ArmorLayer video={video} tint={tint} visorOpen={visorOpen} />
+      )}
       <canvas
         className="energy"
         style={{ filter: tint ? "hue-rotate(" + tint + "deg)" : "none" }}
@@ -619,11 +622,23 @@ export default function Studio({ initial, exit }) {
             className={"tool " + (suit ? "active" : "")}
             aria-pressed={suit}
             aria-label="Suit"
-            title="Toggle Iron Suit"
+            title="Toggle Iron Man"
             onClick={() => setSuit(!suit)}
           >
             <Shield size={21} />
             <small>Suit</small>
+          </button>
+        )}
+        {fx && suit && cam && (
+          <button
+            className={"tool " + (visorOpen ? "active" : "")}
+            aria-pressed={visorOpen}
+            aria-label="Visor"
+            title={visorOpen ? "Close faceplate" : "Open faceplate"}
+            onClick={() => setVisorOpen(!visorOpen)}
+          >
+            {visorOpen ? <Eye size={21} /> : <EyeOff size={21} />}
+            <small>Visor</small>
           </button>
         )}
         {fx &&
@@ -726,9 +741,12 @@ export default function Studio({ initial, exit }) {
         <div className="idle">
           {suit ? (
             <>
-              <SuitPreview />
-              <h2>Iron Suit</h2>
-              <p>Enable your camera and face it with both shoulders in view.</p>
+              <SuitPreview tint={tint} />
+              <h2>Iron Man</h2>
+              <p>
+                Face the camera with both shoulders in view. Point at Visor to
+                lift the faceplate.
+              </p>
             </>
           ) : (
             <>
